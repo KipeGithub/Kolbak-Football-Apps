@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const session = await verifyAuthRequest(req);
   if (!session) {
-    return NextResponse.json({ error: 'Akses ditolak.' }, { status: 401 });
+    return NextResponse.json({ error: 'Akses ditolak. Silakan login sebagai administrator.' }, { status: 401 });
   }
 
   try {
@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
     }
 
     const existing = await prisma.team.findFirst({
-      where: { seasonId, name },
+      where: { seasonId, name: { equals: name } },
     });
 
     if (existing) {
@@ -52,14 +52,43 @@ export async function POST(req: NextRequest) {
       data: {
         seasonId,
         name,
-        shortName,
+        shortName: shortName.toUpperCase(),
         color: color || '#E2F100',
         logo,
       },
     });
 
     return NextResponse.json(team, { status: 201 });
-  } catch (error) {
+  } catch (error: any) {
+    console.error('Create team error:', error);
     return NextResponse.json({ error: 'Gagal membuat tim.' }, { status: 500 });
+  }
+}
+
+export async function PUT(req: NextRequest) {
+  const session = await verifyAuthRequest(req);
+  if (!session) {
+    return NextResponse.json({ error: 'Akses ditolak.' }, { status: 401 });
+  }
+
+  try {
+    const { id, name, shortName, color } = await req.json();
+
+    if (!id || !name || !shortName) {
+      return NextResponse.json({ error: 'ID, Nama Tim, dan Nama Singkat wajib diisi.' }, { status: 400 });
+    }
+
+    const updatedTeam = await prisma.team.update({
+      where: { id },
+      data: {
+        name,
+        shortName: shortName.toUpperCase(),
+        color,
+      },
+    });
+
+    return NextResponse.json(updatedTeam);
+  } catch (error) {
+    return NextResponse.json({ error: 'Gagal memperbarui data tim.' }, { status: 500 });
   }
 }

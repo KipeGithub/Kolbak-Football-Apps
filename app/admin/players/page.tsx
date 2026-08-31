@@ -1,169 +1,357 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Users, Plus, Shield } from 'lucide-react';
+import { Users, Plus, Shield, UserCheck, Trash2, Calendar, Trophy, AlertCircle } from 'lucide-react';
 
 export default function AdminPlayersPage() {
+  const [seasons, setSeasons] = useState<any[]>([]);
+  const [selectedSeasonId, setSelectedSeasonId] = useState('');
+  const [gameweeks, setGameweeks] = useState<any[]>([]);
+  const [selectedGameweekId, setSelectedGameweekId] = useState('');
   const [teams, setTeams] = useState<any[]>([]);
-  const [players, setPlayers] = useState<any[]>([]);
+  const [allPlayers, setAllPlayers] = useState<any[]>([]);
 
-  const [name, setName] = useState('');
-  const [nickname, setNickname] = useState('');
-  const [jerseyNumber, setJerseyNumber] = useState('');
-  const [selectedTeamId, setSelectedTeamId] = useState('');
+  // Selected Team to assign players
+  const [targetTeamId, setTargetTeamId] = useState('');
+
+  // Add Mode: 'EXISTING' or 'NEW'
+  const [addMode, setAddMode] = useState<'EXISTING' | 'NEW'>('EXISTING');
+  const [selectedExistingPlayerId, setSelectedExistingPlayerId] = useState('');
+  const [newPlayerName, setNewPlayerName] = useState('');
+  const [newPlayerNickname, setNewPlayerNickname] = useState('');
+  const [newJerseyNumber, setNewJerseyNumber] = useState('');
 
   const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
 
-  const fetchPlayers = () => {
+  // Load Seasons
+  useEffect(() => {
+    fetch('/api/seasons')
+      .then((res) => res.json())
+      .then((data) => {
+        setSeasons(data);
+        const active = data.find((s: any) => s.status === 'ACTIVE') || data[0];
+        if (active) setSelectedSeasonId(active.id);
+      });
+
     fetch('/api/players')
       .then((res) => res.json())
-      .then((data) => setPlayers(data));
-  };
-
-  useEffect(() => {
-    fetch('/api/teams')
-      .then((res) => res.json())
-      .then((data) => setTeams(data));
-    fetchPlayers();
+      .then((data) => setAllPlayers(data));
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  // Load Gameweeks & Teams when Season changes
+  useEffect(() => {
+    if (!selectedSeasonId) return;
+
+    fetch(`/api/gameweeks?seasonId=${selectedSeasonId}`)
+      .then((res) => res.json())
+      .then((data) => {
+        setGameweeks(data);
+        const activeGw = data.find((g: any) => g.status === 'ACTIVE') || data[0];
+        if (activeGw) setSelectedGameweekId(activeGw.id);
+      });
+
+    fetch(`/api/teams?seasonId=${selectedSeasonId}`)
+      .then((res) => res.json())
+      .then((data) => {
+        setTeams(data);
+        if (data.length > 0) setTargetTeamId(data[0].id);
+      });
+  }, [selectedSeasonId]);
+
+  const refreshPlayers = () => {
+    fetch('/api/players')
+      .then((res) => res.json())
+      .then((data) => setAllPlayers(data));
+    fetch(`/api/teams?seasonId=${selectedSeasonId}`)
+      .then((res) => res.json())
+      .then((data) => setTeams(data));
+  };
+
+  const handleAddPlayerToTeam = async (e: React.FormEvent) => {
     e.preventDefault();
     setMessage('');
+    setError('');
 
-    const res = await fetch('/api/players', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name,
-        nickname,
-        jerseyNumber,
-        teamId: selectedTeamId || null,
-      }),
-    });
+    if (!targetTeamId) {
+      setError('Silakan pilih Tim tujuan terlebih dahulu.');
+      return;
+    }
 
-    if (res.ok) {
-      setMessage('Pemain berhasil ditambahkan!');
-      setName('');
-      setNickname('');
-      setJerseyNumber('');
-      fetchPlayers();
+    try {
+      if (addMode === 'EXISTING') {
+        if (!selectedExistingPlayerId) {
+          setError('Silakan pilih pemain terdaftar dari list.');
+          return;
+        }
+
+        // Link existing player to target team
+        const res = await fetch('/api/players', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            playerId: selectedExistingPlayerId,
+            teamId: targetTeamId,
+          }),
+        });
+
+        if (res.ok) {
+          setMessage('Pemain terdaftar berhasil dimasukkan ke dalam Tim pada Gameweek ini!');
+          setSelectedExistingPlayerId('');
+          refreshPlayers();
+        } else {
+          const d = await res.json();
+          setError(d.error || 'Gagal menambahkan pemain.');
+        }
+      } else {
+        if (!newPlayerName) {
+          setError('Nama Pemain Baru wajib diisi.');
+          return;
+        }
+
+        // Create new player and link to team
+        const res = await fetch('/api/players', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: newPlayerName,
+            nickname: newPlayerNickname || newPlayerName.split(' ')[0],
+            jerseyNumber: newJerseyNumber,
+            teamId: targetTeamId,
+          }),
+        });
+
+        if (res.ok) {
+          setMessage('Pemain baru berhasil dibuat dan didaftarkan ke Tim!');
+          setNewPlayerName('');
+          setNewPlayerNickname('');
+          setNewJerseyNumber('');
+          refreshPlayers();
+        } else {
+          const d = await res.json();
+          setError(d.error || 'Gagal membuat pemain baru.');
+        }
+      }
+    } catch (err) {
+      setError('Terjadi kesalahan sistem.');
     }
   };
 
+  const currentGameweekObj = gameweeks.find((g) => g.id === selectedGameweekId);
+
   return (
     <div className="space-y-8">
-      <div className="border-b border-zinc-800 pb-4">
-        <h1 className="text-2xl font-black text-white flex items-center gap-2">
-          <Users className="w-6 h-6 text-kolbak-yellow" />
-          <span>MANAJEMEN PEMAIN</span>
-        </h1>
-        <p className="text-zinc-400 text-xs mt-1">
-          Input nama pemain dan daftarkan ke Tim pada Gameweek yang sedang berjalan.
-        </p>
+      {/* Master Hierarchy Control Bar */}
+      <div className="border-b border-zinc-800 pb-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-black text-white flex items-center gap-2">
+            <Users className="w-6 h-6 text-kolbak-yellow" />
+            <span>MANAJEMEN ROSTER PEMAIN (PER GAMEWEEK)</span>
+          </h1>
+          <p className="text-zinc-400 text-xs mt-1">
+            Hierarki: <strong>Season &rarr; Gameweek &rarr; Team &rarr; Player</strong>. Input ulang/acak pemain untuk tiap tim di Gameweek ini.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <div className="flex items-center gap-2 bg-zinc-900 px-3 py-1.5 rounded-xl border border-zinc-800">
+            <Trophy className="w-4 h-4 text-kolbak-yellow" />
+            <span className="font-bold text-zinc-300">Season:</span>
+            <select
+              value={selectedSeasonId}
+              onChange={(e) => setSelectedSeasonId(e.target.value)}
+              className="bg-black text-white font-bold rounded px-2.5 py-1 focus:outline-none"
+            >
+              {seasons.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2 bg-zinc-900 px-3 py-1.5 rounded-xl border border-zinc-800">
+            <Calendar className="w-4 h-4 text-kolbak-yellow" />
+            <span className="font-bold text-zinc-300">Gameweek:</span>
+            <select
+              value={selectedGameweekId}
+              onChange={(e) => setSelectedGameweekId(e.target.value)}
+              className="bg-black text-white font-bold rounded px-2.5 py-1 focus:outline-none"
+            >
+              {gameweeks.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name} {g.status === 'ACTIVE' ? '(AKTIF)' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Create Player Form */}
+        {/* Input Player Form */}
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4 shadow-lg h-fit">
           <h2 className="text-base font-extrabold text-white flex items-center gap-2">
             <Plus className="w-4 h-4 text-kolbak-yellow" />
-            <span>TAMBAH PEMAIN BARU</span>
+            <span>INPUT PEMAIN UNTUK GAMEWEEK</span>
           </h2>
 
-          {message && <p className="text-xs text-emerald-400 bg-emerald-950/80 p-2.5 rounded-lg">{message}</p>}
+          <div className="bg-zinc-950 p-2.5 rounded-xl border border-zinc-800 text-xs space-y-1">
+            <span className="text-zinc-400 block font-semibold">Pekan Aktif:</span>
+            <span className="font-bold text-kolbak-yellow text-sm">
+              {currentGameweekObj?.name || 'Pilih Gameweek'}
+            </span>
+          </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-            <div>
-              <label className="font-bold text-zinc-300 block mb-1">Nama Lengkap Pemain</label>
-              <input
-                type="text"
-                required
-                placeholder="Budi Santoso"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
-              />
+          {error && (
+            <div className="bg-rose-950/80 border border-rose-800 text-rose-300 text-xs p-2.5 rounded-xl flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+              <span>{error}</span>
             </div>
+          )}
 
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="font-bold text-zinc-300 block mb-1">Panggilan (Nickname)</label>
-                <input
-                  type="text"
-                  placeholder="Budi"
-                  value={nickname}
-                  onChange={(e) => setNickname(e.target.value)}
-                  className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
-                />
-              </div>
+          {message && <p className="text-xs text-emerald-400 bg-emerald-950/80 p-2.5 rounded-xl">{message}</p>}
 
-              <div>
-                <label className="font-bold text-zinc-300 block mb-1">No. Punggung</label>
-                <input
-                  type="number"
-                  placeholder="10"
-                  value={jerseyNumber}
-                  onChange={(e) => setJerseyNumber(e.target.value)}
-                  className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
-                />
-              </div>
-            </div>
-
+          <form onSubmit={handleAddPlayerToTeam} className="space-y-4 text-xs">
             <div>
-              <label className="font-bold text-zinc-300 block mb-1">Daftarkan ke Tim (Gameweek Ini)</label>
+              <label className="font-bold text-zinc-300 block mb-1">Pilih Tim Tujuan (Gameweek Ini)</label>
               <select
-                value={selectedTeamId}
-                onChange={(e) => setSelectedTeamId(e.target.value)}
-                className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
+                value={targetTeamId}
+                onChange={(e) => setTargetTeamId(e.target.value)}
+                className="bg-black border border-zinc-700 text-white font-extrabold text-sm rounded-xl p-2.5 w-full focus:outline-none focus:border-kolbak-yellow"
               >
-                <option value="">-- PILIH TIM --</option>
                 {teams.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.name}
+                    {t.name} ({t.shortName})
                   </option>
                 ))}
               </select>
             </div>
 
+            {/* Select Add Mode */}
+            <div className="grid grid-cols-2 gap-2 bg-black p-1 rounded-xl border border-zinc-800 font-bold text-center">
+              <button
+                type="button"
+                onClick={() => setAddMode('EXISTING')}
+                className={`py-2 rounded-lg transition-all ${
+                  addMode === 'EXISTING' ? 'bg-kolbak-yellow text-black shadow' : 'text-zinc-400'
+                }`}
+              >
+                Pemain Terdaftar
+              </button>
+              <button
+                type="button"
+                onClick={() => setAddMode('NEW')}
+                className={`py-2 rounded-lg transition-all ${
+                  addMode === 'NEW' ? 'bg-kolbak-yellow text-black shadow' : 'text-zinc-400'
+                }`}
+              >
+                + Pemain Baru
+              </button>
+            </div>
+
+            {addMode === 'EXISTING' ? (
+              <div>
+                <label className="font-bold text-zinc-300 block mb-1">Pilih Dari Database Pemain</label>
+                <select
+                  value={selectedExistingPlayerId}
+                  onChange={(e) => setSelectedExistingPlayerId(e.target.value)}
+                  className="bg-black border border-zinc-700 text-white text-sm rounded-xl p-2.5 w-full focus:outline-none"
+                >
+                  <option value="">-- PILIH PEMAIN TERDAFTAR --</option>
+                  {allPlayers.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} {p.nickname ? `("${p.nickname}")` : ''} {p.jerseyNumber ? `#${p.jerseyNumber}` : ''}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[10px] text-zinc-500 block mt-1">
+                  Mencegah duplikasi nama agar statistik gol/assist akumulasi per season tetap akurat.
+                </span>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <label className="font-bold text-zinc-300 block mb-1">Nama Pemain Baru</label>
+                  <input
+                    type="text"
+                    placeholder="Budi Santoso"
+                    value={newPlayerName}
+                    onChange={(e) => setNewPlayerName(e.target.value)}
+                    className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="font-bold text-zinc-300 block mb-1">Nickname</label>
+                    <input
+                      type="text"
+                      placeholder="Budi"
+                      value={newPlayerNickname}
+                      onChange={(e) => setNewPlayerNickname(e.target.value)}
+                      className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-zinc-300 block mb-1">No. Punggung</label>
+                    <input
+                      type="number"
+                      placeholder="10"
+                      value={newJerseyNumber}
+                      onChange={(e) => setNewJerseyNumber(e.target.value)}
+                      className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
             <button
               type="submit"
               className="w-full bg-kolbak-yellow hover:bg-kolbak-yellowHover text-black font-extrabold py-3 rounded-xl shadow-lg transition-all"
             >
-              SIMPAN PEMAIN
+              DAFTARKAN KE TIM GAMEWEEK INI
             </button>
           </form>
         </div>
 
-        {/* Players List */}
-        <div className="lg:col-span-2 bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-lg space-y-4">
-          <h2 className="text-base font-extrabold text-white">DAFTAR PEMAIN TERDAFTAR</h2>
-          <div className="divide-y divide-zinc-800">
-            {players.map((p) => {
-              const team = p.memberships[0]?.team;
-              return (
-                <div key={p.id} className="py-3 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <span className="w-8 h-8 rounded-full bg-zinc-800 font-extrabold text-kolbak-yellow text-xs flex items-center justify-center border border-zinc-700">
-                      {p.jerseyNumber || '#'}
-                    </span>
-                    <div>
-                      <span className="font-bold text-white text-sm block">{p.name}</span>
-                      {p.nickname && <span className="text-[11px] text-zinc-400">&quot;{p.nickname}&quot;</span>}
-                    </div>
-                  </div>
+        {/* Current Gameweek Roster Per Team */}
+        <div className="lg:col-span-2 space-y-6">
+          <h2 className="text-base font-extrabold text-white">ROSTER PEMAIN TIM (PER GAMEWEEK)</h2>
 
-                  {team ? (
-                    <div className="flex items-center gap-1.5 bg-black px-3 py-1 rounded-full border border-zinc-800 text-xs font-bold text-white">
-                      <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: team.color }} />
-                      <span>{team.name}</span>
-                    </div>
-                  ) : (
-                    <span className="text-[11px] text-zinc-500 font-mono">Belum Ada Tim</span>
-                  )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {teams.map((t) => (
+              <div key={t.id} className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 shadow-lg space-y-3">
+                <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+                  <div className="flex items-center gap-2">
+                    <div className="w-3.5 h-3.5 rounded-full" style={{ backgroundColor: t.color }} />
+                    <span className="font-extrabold text-white text-sm">{t.name}</span>
+                  </div>
+                  <span className="text-xs text-zinc-400 font-mono">
+                    {t.memberships?.length || 0} Pemain
+                  </span>
                 </div>
-              );
-            })}
+
+                {t.memberships?.length === 0 ? (
+                  <p className="text-xs text-zinc-500 py-3 text-center">Belum ada pemain diinputkan untuk tim ini.</p>
+                ) : (
+                  <div className="divide-y divide-zinc-800">
+                    {t.memberships?.map((m: any) => (
+                      <div key={m.id} className="py-2 flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="w-6 h-6 rounded-full bg-black text-kolbak-yellow font-extrabold flex items-center justify-center text-[10px]">
+                            {m.player?.jerseyNumber || '#'}
+                          </span>
+                          <span className="font-bold text-white">{m.player?.name}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
         </div>
       </div>

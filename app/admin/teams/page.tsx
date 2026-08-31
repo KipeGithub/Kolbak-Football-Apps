@@ -1,17 +1,19 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Shield, Plus } from 'lucide-react';
+import { Shield, Plus, Edit2, X, AlertCircle } from 'lucide-react';
 
 export default function AdminTeamsPage() {
   const [seasons, setSeasons] = useState<any[]>([]);
   const [selectedSeasonId, setSelectedSeasonId] = useState('');
   const [teams, setTeams] = useState<any[]>([]);
+  const [editingTeam, setEditingTeam] = useState<any>(null);
 
   const [name, setName] = useState('');
   const [shortName, setShortName] = useState('');
   const [color, setColor] = useState('#E2F100');
-  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
 
   useEffect(() => {
     fetch('/api/seasons')
@@ -34,21 +36,48 @@ export default function AdminTeamsPage() {
     fetchTeams();
   }, [selectedSeasonId]);
 
+  const handleEditClick = (team: any) => {
+    setEditingTeam(team);
+    setName(team.name);
+    setShortName(team.shortName);
+    setColor(team.color || '#E2F100');
+  };
+
+  const handleCancelEdit = () => {
+    setEditingTeam(null);
+    setName('');
+    setShortName('');
+    setColor('#E2F100');
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setMessage('');
+    setError('');
+    setSuccess('');
 
-    const res = await fetch('/api/teams', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ seasonId: selectedSeasonId, name, shortName, color }),
-    });
+    const isEdit = !!editingTeam;
+    const url = '/api/teams';
+    const method = isEdit ? 'PUT' : 'POST';
+    const body: any = { seasonId: selectedSeasonId, name, shortName, color };
+    if (isEdit) body.id = editingTeam.id;
 
-    if (res.ok) {
-      setMessage('Tim berhasil didaftarkan!');
-      setName('');
-      setShortName('');
-      fetchTeams();
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'Gagal menyimpan tim.');
+      } else {
+        setSuccess(isEdit ? 'Tim berhasil diperbarui!' : 'Tim baru berhasil didaftarkan!');
+        handleCancelEdit();
+        fetchTeams();
+      }
+    } catch (err) {
+      setError('Terjadi kesalahan jaringan.');
     }
   };
 
@@ -80,14 +109,28 @@ export default function AdminTeamsPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Create Team Form */}
+        {/* Create / Edit Team Form */}
         <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4 shadow-lg h-fit">
-          <h2 className="text-base font-extrabold text-white flex items-center gap-2">
-            <Plus className="w-4 h-4 text-kolbak-yellow" />
-            <span>TAMBAH TIM BARU</span>
-          </h2>
+          <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+            <h2 className="text-base font-extrabold text-white flex items-center gap-2">
+              {editingTeam ? <Edit2 className="w-4 h-4 text-kolbak-yellow" /> : <Plus className="w-4 h-4 text-kolbak-yellow" />}
+              <span>{editingTeam ? 'EDIT TIM' : 'TAMBAH TIM BARU'}</span>
+            </h2>
+            {editingTeam && (
+              <button onClick={handleCancelEdit} className="text-xs text-zinc-400 hover:text-white flex items-center gap-1">
+                <X className="w-3.5 h-3.5" /> Batal
+              </button>
+            )}
+          </div>
 
-          {message && <p className="text-xs text-emerald-400 bg-emerald-950/80 p-2.5 rounded-lg">{message}</p>}
+          {error && (
+            <div className="bg-rose-950/80 border border-rose-800 text-rose-300 text-xs p-3 rounded-xl flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {success && <p className="text-xs text-emerald-400 bg-emerald-950/80 p-3 rounded-xl">{success}</p>}
 
           <form onSubmit={handleSubmit} className="space-y-4 text-xs">
             <div>
@@ -98,12 +141,12 @@ export default function AdminTeamsPage() {
                 placeholder="Contoh: Team Merah"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
+                className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none focus:border-kolbak-yellow"
               />
             </div>
 
             <div>
-              <label className="font-bold text-zinc-300 block mb-1">Nama Singkat (3 Huruf)</label>
+              <label className="font-bold text-zinc-300 block mb-1">Nama Singkat (3-4 Huruf)</label>
               <input
                 type="text"
                 required
@@ -132,7 +175,7 @@ export default function AdminTeamsPage() {
               type="submit"
               className="w-full bg-kolbak-yellow hover:bg-kolbak-yellowHover text-black font-extrabold py-3 rounded-xl shadow-lg transition-all"
             >
-              SIMPAN TIM
+              {editingTeam ? 'UPDATE TIM' : 'SIMPAN TIM'}
             </button>
           </form>
         </div>
@@ -148,7 +191,7 @@ export default function AdminTeamsPage() {
               >
                 <div className="flex items-center gap-3">
                   <div
-                    className="w-10 h-10 rounded-full border-2 border-white/20 flex items-center justify-center font-extrabold text-white text-xs"
+                    className="w-10 h-10 rounded-full border-2 border-white/20 flex items-center justify-center font-extrabold text-white text-xs shrink-0"
                     style={{ backgroundColor: t.color }}
                   >
                     {t.shortName}
@@ -160,6 +203,14 @@ export default function AdminTeamsPage() {
                     </span>
                   </div>
                 </div>
+
+                <button
+                  onClick={() => handleEditClick(t)}
+                  className="p-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg"
+                  title="Edit Tim"
+                >
+                  <Edit2 className="w-4 h-4" />
+                </button>
               </div>
             ))}
           </div>
