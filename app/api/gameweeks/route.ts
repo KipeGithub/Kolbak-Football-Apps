@@ -16,6 +16,44 @@ const DEFAULT_TEAM_PRESETS = [
   { name: 'Team Abu', shortName: 'ABU', color: '#6B7280' },
 ];
 
+async function syncTeamsForSeason(seasonId: string, targetCount: number) {
+  if (!seasonId || targetCount <= 0) return;
+
+  const existingTeams = await prisma.team.findMany({
+    where: { seasonId },
+    orderBy: { createdAt: 'asc' },
+  });
+
+  if (existingTeams.length > targetCount) {
+    const teamsToRemove = existingTeams.slice(targetCount);
+    for (const t of teamsToRemove) {
+      try {
+        await prisma.team.delete({ where: { id: t.id } });
+      } catch (e) {
+        console.warn(`Could not delete team ${t.name}:`, e);
+      }
+    }
+  } else if (existingTeams.length < targetCount) {
+    for (let i = existingTeams.length; i < targetCount; i++) {
+      const preset = DEFAULT_TEAM_PRESETS[i % DEFAULT_TEAM_PRESETS.length];
+      const teamName = i < DEFAULT_TEAM_PRESETS.length ? preset.name : `Team ${i + 1}`;
+      const shortName = i < DEFAULT_TEAM_PRESETS.length ? preset.shortName : `T${i + 1}`;
+
+      const exists = await prisma.team.findFirst({ where: { seasonId, name: teamName } });
+      if (!exists) {
+        await prisma.team.create({
+          data: {
+            seasonId,
+            name: teamName,
+            shortName,
+            color: preset.color,
+          },
+        });
+      }
+    }
+  }
+}
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const seasonId = searchParams.get('seasonId');
@@ -136,30 +174,9 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Auto-generate teams if totalTeams is provided
+    // Synchronize teams count strictly to totalTeams
     if (totalTeams && Number(totalTeams) > 0) {
-      const numTeams = Number(totalTeams);
-      const existingTeams = await prisma.team.findMany({ where: { seasonId }, orderBy: { createdAt: 'asc' } });
-
-      if (existingTeams.length < numTeams) {
-        for (let i = existingTeams.length; i < numTeams; i++) {
-          const preset = DEFAULT_TEAM_PRESETS[i % DEFAULT_TEAM_PRESETS.length];
-          const teamName = i < DEFAULT_TEAM_PRESETS.length ? preset.name : `Team ${i + 1}`;
-          const shortName = i < DEFAULT_TEAM_PRESETS.length ? preset.shortName : `T${i + 1}`;
-
-          const exists = await prisma.team.findFirst({ where: { seasonId, name: teamName } });
-          if (!exists) {
-            await prisma.team.create({
-              data: {
-                seasonId,
-                name: teamName,
-                shortName,
-                color: preset.color,
-              },
-            });
-          }
-        }
-      }
+      await syncTeamsForSeason(seasonId, Number(totalTeams));
     }
 
     await logAuditAction({
@@ -233,39 +250,9 @@ export async function PUT(req: NextRequest) {
       }
     }
 
-    // Adjust team count safely if totalTeams is modified
+    // Synchronize team count strictly if totalTeams is modified
     if (targetSeasonId && totalTeams && Number(totalTeams) > 0) {
-      const targetCount = Number(totalTeams);
-      const existingTeams = await prisma.team.findMany({ where: { seasonId: targetSeasonId }, orderBy: { createdAt: 'asc' } });
-
-      if (existingTeams.length > targetCount) {
-        const teamsToRemove = existingTeams.slice(targetCount);
-        for (const t of teamsToRemove) {
-          try {
-            await prisma.team.delete({ where: { id: t.id } });
-          } catch (e) {
-            console.warn(`Could not delete team ${t.name} due to active match bindings:`, e);
-          }
-        }
-      } else if (existingTeams.length < targetCount) {
-        for (let i = existingTeams.length; i < targetCount; i++) {
-          const preset = DEFAULT_TEAM_PRESETS[i % DEFAULT_TEAM_PRESETS.length];
-          const teamName = i < DEFAULT_TEAM_PRESETS.length ? preset.name : `Team ${i + 1}`;
-          const shortName = i < DEFAULT_TEAM_PRESETS.length ? preset.shortName : `T${i + 1}`;
-
-          const exists = await prisma.team.findFirst({ where: { seasonId: targetSeasonId, name: teamName } });
-          if (!exists) {
-            await prisma.team.create({
-              data: {
-                seasonId: targetSeasonId,
-                name: teamName,
-                shortName,
-                color: preset.color,
-              },
-            });
-          }
-        }
-      }
+      await syncTeamsForSeason(targetSeasonId, Number(totalTeams));
     }
 
     const nextStatus = status || currentGw.status;
