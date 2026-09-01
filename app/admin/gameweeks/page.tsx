@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Calendar, Plus, MapPin, Edit2, X, Search, Navigation, AlertTriangle, ShieldAlert, CheckCircle, Layers } from 'lucide-react';
+import { Calendar, Plus, MapPin, Edit2, X, Search, Navigation, AlertTriangle, ShieldAlert, CheckCircle, Users } from 'lucide-react';
 
 export default function AdminGameweeksPage() {
   const [seasons, setSeasons] = useState<any[]>([]);
@@ -21,12 +21,14 @@ export default function AdminGameweeksPage() {
   const [gwError, setGwError] = useState('');
   const [message, setMessage] = useState('');
 
-  // Form Venue (Visual Map Picker, Satellite Toggle, Google Maps URL READ-ONLY)
+  // Form Venue (Visual Map Picker, Satellite Toggle, Recommendations Dropdown, Google Maps URL READ-ONLY)
   const [venueName, setVenueName] = useState('');
   const [lat, setLat] = useState<number>(-6.9745);
   const [lng, setLng] = useState<number>(107.6322);
   const [googleMapsUrl, setGoogleMapsUrl] = useState(`https://maps.google.com/?q=-6.9745,107.6322`);
   const [mapSearch, setMapSearch] = useState('');
+  const [recommendations, setRecommendations] = useState<any[]>([]);
+  const [showRecommendations, setShowRecommendations] = useState(false);
   const [mapType, setMapType] = useState<'roadmap' | 'satellite'>('roadmap');
   const [venueMessage, setVenueMessage] = useState('');
 
@@ -65,6 +67,7 @@ export default function AdminGameweeksPage() {
     setName(g.name);
     setDate(new Date(g.date).toISOString().split('T')[0]);
     setStatus(g.status);
+    setTotalTeams(g.season?.teams?.length || 4);
     setDescription(g.description || '');
   };
 
@@ -106,7 +109,7 @@ export default function AdminGameweeksPage() {
       if (res.ok) {
         setMessage(
           isEdit
-            ? 'Gameweek berhasil diperbarui!'
+            ? 'Gameweek dan pembagian Tim berhasil diperbarui!'
             : `Gameweek baru berhasil dibuat! ${totalTeams ? `(+${totalTeams} Tim dibuat otomatis)` : ''}`
         );
         handleCancelEdit();
@@ -128,25 +131,38 @@ export default function AdminGameweeksPage() {
     if (res.ok) fetchGameweeks();
   };
 
-  const handleSearchPlaceOnMap = () => {
-    if (!mapSearch) return;
-    fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(mapSearch)}`)
+  // Real-time location search autocomplete
+  const handleMapSearchChange = (query: string) => {
+    setMapSearch(query);
+    if (!query || query.length < 3) {
+      setRecommendations([]);
+      setShowRecommendations(false);
+      return;
+    }
+
+    fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5`)
       .then((res) => res.json())
       .then((data) => {
         if (data && data.length > 0) {
-          const item = data[0];
-          const newLat = parseFloat(item.lat);
-          const newLng = parseFloat(item.lon);
-          setLat(newLat);
-          setLng(newLng);
-          const generatedUrl = `https://maps.google.com/?q=${newLat},${newLng}`;
-          setGoogleMapsUrl(generatedUrl);
-          setVenueMessage(`Lokasi ditemukan: ${item.display_name.split(',')[0]}`);
+          setRecommendations(data);
+          setShowRecommendations(true);
         } else {
-          setVenueMessage('Lokasi tidak ditemukan. Coba masukkan nama tempat yang lebih spesifik.');
+          setRecommendations([]);
+          setShowRecommendations(false);
         }
       })
-      .catch(() => setVenueMessage('Gagal mencari lokasi.'));
+      .catch(() => setRecommendations([]));
+  };
+
+  const handleSelectRecommendation = (item: any) => {
+    const newLat = parseFloat(item.lat);
+    const newLng = parseFloat(item.lon);
+    setLat(newLat);
+    setLng(newLng);
+    setMapSearch(item.display_name);
+    setGoogleMapsUrl(`https://maps.google.com/?q=${newLat},${newLng}`);
+    setShowRecommendations(false);
+    setVenueMessage(`Lokasi terpilih: ${item.display_name.split(',')[0]}`);
   };
 
   const handleCreateVenue = async (e: React.FormEvent) => {
@@ -178,7 +194,7 @@ export default function AdminGameweeksPage() {
             <span>GAMEWEEK & VENUE</span>
           </h1>
           <p className="text-zinc-400 text-xs mt-1">
-            Kelola pekan pertandingan dan venue lokasi mini soccer dengan Visual Satellite Map.
+            Kelola pekan pertandingan, pembagian tim otomatis, dan venue lokasi mini soccer.
           </p>
         </div>
 
@@ -281,24 +297,22 @@ export default function AdminGameweeksPage() {
                 </span>
               </div>
 
-              {!editingGameweek && (
-                <div>
-                  <label className="font-bold text-zinc-300 block mb-1">Total Pembagian Tim (Jumlah Tim)</label>
-                  <input
-                    type="number"
-                    min={2}
-                    max={10}
-                    required
-                    placeholder="4 atau 7"
-                    value={totalTeams}
-                    onChange={(e) => setTotalTeams(Number(e.target.value))}
-                    className="bg-black border border-zinc-700 text-white font-extrabold text-sm rounded-xl p-2.5 w-full focus:outline-none focus:border-kolbak-yellow"
-                  />
-                  <span className="text-[10px] text-kolbak-yellow block mt-1 font-mono">
-                    ⚡ Misal diinput 7, maka sistem akan membuat 7 Tim secara otomatis dengan warna jersey berbeda.
-                  </span>
-                </div>
-              )}
+              <div>
+                <label className="font-bold text-zinc-300 block mb-1">Total Pembagian Tim (Jumlah Tim)</label>
+                <input
+                  type="number"
+                  min={2}
+                  max={10}
+                  required
+                  placeholder="4 atau 7"
+                  value={totalTeams}
+                  onChange={(e) => setTotalTeams(Number(e.target.value))}
+                  className="bg-black border border-zinc-700 text-white font-extrabold text-sm rounded-xl p-2.5 w-full focus:outline-none focus:border-kolbak-yellow"
+                />
+                <span className="text-[10px] text-kolbak-yellow block mt-1 font-mono">
+                  ⚡ Misal diinput 7, maka sistem akan membuat 7 Tim secara otomatis dengan warna jersey berbeda.
+                </span>
+              </div>
 
               <div>
                 <label className="font-bold text-zinc-300 block mb-1">Status Gameweek</label>
@@ -318,7 +332,7 @@ export default function AdminGameweeksPage() {
                 disabled={!activeSeason && !editingGameweek}
                 className="w-full bg-kolbak-yellow hover:bg-kolbak-yellowHover text-black font-extrabold py-3 rounded-xl shadow transition-all disabled:opacity-50"
               >
-                {editingGameweek ? 'UPDATE GAMEWEEK' : 'SIMPAN GAMEWEEK (+ AUTO GENERATE TIM)'}
+                {editingGameweek ? 'UPDATE GAMEWEEK & PEMBAGIAN TIM' : 'SIMPAN GAMEWEEK (+ AUTO GENERATE TIM)'}
               </button>
             </form>
           </div>
@@ -332,43 +346,52 @@ export default function AdminGameweeksPage() {
               <p className="text-xs text-zinc-500 py-3 text-center">Belum ada Gameweek untuk Season ini.</p>
             ) : (
               <div className="space-y-2">
-                {gameweeks.map((g) => (
-                  <div key={g.id} className="bg-zinc-950 p-3 rounded-xl border border-zinc-800 flex items-center justify-between text-xs">
-                    <div>
-                      <span className="font-bold text-white block">{g.name}</span>
-                      <span className="text-[11px] text-zinc-400 font-mono">
-                        📅 {new Date(g.date).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-                      </span>
-                    </div>
+                {gameweeks.map((g) => {
+                  const teamCount = g.season?.teams?.length || 0;
+                  return (
+                    <div key={g.id} className="bg-zinc-950 p-3.5 rounded-xl border border-zinc-800 flex items-center justify-between text-xs">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-white text-sm">{g.name}</span>
+                          <span className="bg-zinc-800 text-kolbak-yellow text-[10px] font-extrabold px-2 py-0.5 rounded-full flex items-center gap-1">
+                            <Users className="w-3 h-3 text-kolbak-yellow" />
+                            <span>{teamCount} Tim Pembagian</span>
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-zinc-400 font-mono block">
+                          📅 {new Date(g.date).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+                        </span>
+                      </div>
 
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`font-extrabold px-2.5 py-0.5 rounded-full text-[10px] ${
-                          g.status === 'ACTIVE' ? 'bg-kolbak-yellow text-black' : 'bg-zinc-800 text-zinc-300'
-                        }`}
-                      >
-                        {g.status}
-                      </span>
-                      {g.status !== 'ACTIVE' && (
-                        <button
-                          onClick={() => handleActivateGameweek(g)}
-                          className="bg-zinc-800 hover:bg-zinc-700 text-kolbak-yellow font-bold text-[10px] px-2 py-1 rounded"
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`font-extrabold px-2.5 py-0.5 rounded-full text-[10px] ${
+                            g.status === 'ACTIVE' ? 'bg-kolbak-yellow text-black' : 'bg-zinc-800 text-zinc-300'
+                          }`}
                         >
-                          AKTIFKAN
+                          {g.status}
+                        </span>
+                        {g.status !== 'ACTIVE' && (
+                          <button
+                            onClick={() => handleActivateGameweek(g)}
+                            className="bg-zinc-800 hover:bg-zinc-700 text-kolbak-yellow font-bold text-[10px] px-2 py-1 rounded"
+                          >
+                            AKTIFKAN
+                          </button>
+                        )}
+                        <button onClick={() => handleEditClick(g)} className="p-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded">
+                          <Edit2 className="w-3.5 h-3.5" />
                         </button>
-                      )}
-                      <button onClick={() => handleEditClick(g)} className="p-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded">
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
         </div>
 
-        {/* VENUE SECTION WITH SATELLITE MAP TILE PREVIEW & READ-ONLY URL */}
+        {/* VENUE SECTION WITH SATELLITE MAP TILE PREVIEW & SEARCH RECOMMENDATIONS */}
         <div className="space-y-6">
           <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4 shadow-lg">
             <h2 className="text-base font-extrabold text-white flex items-center gap-2">
@@ -391,10 +414,10 @@ export default function AdminGameweeksPage() {
                 />
               </div>
 
-              {/* Search Location & Satellite Toggle */}
-              <div className="space-y-3 bg-zinc-950 p-3.5 rounded-xl border border-zinc-800">
+              {/* Search Location & Recommendations Autocomplete Dropdown */}
+              <div className="space-y-3 bg-zinc-950 p-3.5 rounded-xl border border-zinc-800 relative">
                 <div className="flex items-center justify-between">
-                  <label className="font-bold text-zinc-300 block">Cari Tempat Di Peta</label>
+                  <label className="font-bold text-zinc-300 block">Cari Tempat Di Peta Interaktif</label>
                   <div className="flex items-center gap-1 bg-black p-0.5 rounded-lg border border-zinc-800 text-[10px]">
                     <button
                       type="button"
@@ -417,22 +440,42 @@ export default function AdminGameweeksPage() {
                   </div>
                 </div>
 
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="Contoh: Sukabirus Bandung"
-                    value={mapSearch}
-                    onChange={(e) => setMapSearch(e.target.value)}
-                    className="bg-black border border-zinc-700 text-white rounded-lg p-2.5 w-full focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleSearchPlaceOnMap}
-                    className="bg-zinc-800 hover:bg-zinc-700 text-kolbak-yellow font-bold px-4 py-2.5 rounded-lg flex items-center gap-1 shrink-0"
-                  >
-                    <Search className="w-4 h-4" />
-                    <span>CARI</span>
-                  </button>
+                <div className="relative">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-3" />
+                    <input
+                      type="text"
+                      placeholder="Ketik nama tempat (contoh: Sukabirus Bandung)..."
+                      value={mapSearch}
+                      onChange={(e) => handleMapSearchChange(e.target.value)}
+                      onFocus={() => recommendations.length > 0 && setShowRecommendations(true)}
+                      className="bg-black border border-zinc-700 text-white text-xs rounded-xl pl-9 pr-4 py-2.5 w-full focus:outline-none focus:border-kolbak-yellow"
+                    />
+                  </div>
+
+                  {/* Recommendations Autocomplete Floating Dropdown */}
+                  {showRecommendations && recommendations.length > 0 && (
+                    <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl overflow-hidden divide-y divide-zinc-800">
+                      {recommendations.map((item, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => handleSelectRecommendation(item)}
+                          className="w-full text-left p-2.5 hover:bg-zinc-800 transition-colors flex items-center gap-2"
+                        >
+                          <MapPin className="w-3.5 h-3.5 text-kolbak-yellow shrink-0" />
+                          <div className="min-w-0">
+                            <span className="font-bold text-white text-xs block truncate">
+                              {item.display_name.split(',')[0]}
+                            </span>
+                            <span className="text-[10px] text-zinc-400 truncate block">
+                              {item.display_name}
+                            </span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* VISUAL MAP EMBEDDED PREVIEW */}

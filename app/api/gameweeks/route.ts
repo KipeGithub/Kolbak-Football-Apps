@@ -51,7 +51,11 @@ export async function GET(req: NextRequest) {
       where,
       orderBy: { date: 'asc' },
       include: {
-        season: true,
+        season: {
+          include: {
+            teams: true,
+          },
+        },
         matches: {
           include: {
             homeTeam: true,
@@ -156,27 +160,24 @@ export async function POST(req: NextRequest) {
     // Auto-generate teams if totalTeams is provided
     if (totalTeams && Number(totalTeams) > 0) {
       const numTeams = Number(totalTeams);
-      const existingTeamsCount = await prisma.team.count({ where: { seasonId } });
+      const existingTeams = await prisma.team.findMany({ where: { seasonId }, orderBy: { createdAt: 'asc' } });
 
-      if (existingTeamsCount < numTeams) {
-        const teamsToCreate = [];
-        for (let i = existingTeamsCount; i < numTeams; i++) {
+      if (existingTeams.length < numTeams) {
+        for (let i = existingTeams.length; i < numTeams; i++) {
           const preset = DEFAULT_TEAM_PRESETS[i % DEFAULT_TEAM_PRESETS.length];
           const teamName = i < DEFAULT_TEAM_PRESETS.length ? preset.name : `Team ${i + 1}`;
           const shortName = i < DEFAULT_TEAM_PRESETS.length ? preset.shortName : `T${i + 1}`;
 
-          teamsToCreate.push({
-            seasonId,
-            name: teamName,
-            shortName,
-            color: preset.color,
-          });
-        }
-
-        for (const t of teamsToCreate) {
-          const exists = await prisma.team.findFirst({ where: { seasonId, name: t.name } });
+          const exists = await prisma.team.findFirst({ where: { seasonId, name: teamName } });
           if (!exists) {
-            await prisma.team.create({ data: t });
+            await prisma.team.create({
+              data: {
+                seasonId,
+                name: teamName,
+                shortName,
+                color: preset.color,
+              },
+            });
           }
         }
       }
@@ -204,7 +205,7 @@ export async function PUT(req: NextRequest) {
   }
 
   try {
-    const { id, name, date, description, status, seasonId } = await req.json();
+    const { id, name, date, description, status, seasonId, totalTeams } = await req.json();
 
     if (!id || !name) {
       return NextResponse.json({ error: 'ID dan Nama Gameweek wajib diisi.' }, { status: 400 });
@@ -243,6 +244,39 @@ export async function PUT(req: NextRequest) {
 
       if (existingDate) {
         return NextResponse.json({ error: 'Gameweek pada tanggal ini sudah pernah didaftarkan.' }, { status: 400 });
+      }
+    }
+
+    // Adjust team count if totalTeams is modified
+    if (seasonId && totalTeams && Number(totalTeams) > 0) {
+      const targetCount = Number(totalTeams);
+      const existingTeams = await prisma.team.findMany({ where: { seasonId }, orderBy: { createdAt: 'asc' } });
+
+      if (existingTeams.length > targetCount) {
+        // Remove excess teams
+        const teamsToRemove = existingTeams.slice(targetCount);
+        for (const t of teamsToRemove) {
+          await prisma.team.delete({ where: { id: t.id } });
+        }
+      } else if (existingTeams.length < targetCount) {
+        // Add missing teams
+        for (let i = existingTeams.length; i < targetCount; i++) {
+          const preset = DEFAULT_TEAM_PRESETS[i % DEFAULT_TEAM_PRESETS.length];
+          const teamName = i < DEFAULT_TEAM_PRESETS.length ? preset.name : `Team ${i + 1}`;
+          const shortName = i < DEFAULT_TEAM_PRESETS.length ? preset.shortName : `T${i + 1}`;
+
+          const exists = await prisma.team.findFirst({ where: { seasonId, name: teamName } });
+          if (!exists) {
+            await prisma.team.create({
+              data: {
+                seasonId,
+                name: teamName,
+                shortName,
+                color: preset.color,
+              },
+            });
+          }
+        }
       }
     }
 
