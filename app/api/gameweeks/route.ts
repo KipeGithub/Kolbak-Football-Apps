@@ -19,37 +19,46 @@ const DEFAULT_TEAM_PRESETS = [
 async function syncTeamsForSeason(seasonId: string, targetCount: number) {
   if (!seasonId || targetCount <= 0) return;
 
-  const existingTeams = await prisma.team.findMany({
+  let currentTeams = await prisma.team.findMany({
     where: { seasonId },
     orderBy: { createdAt: 'asc' },
   });
 
-  if (existingTeams.length > targetCount) {
-    const teamsToRemove = existingTeams.slice(targetCount);
+  if (currentTeams.length > targetCount) {
+    const teamsToRemove = currentTeams.slice(targetCount);
     for (const t of teamsToRemove) {
       try {
+        await prisma.teamMembership.deleteMany({ where: { teamId: t.id } });
+        await prisma.match.deleteMany({
+          where: { OR: [{ homeTeamId: t.id }, { awayTeamId: t.id }] },
+        });
         await prisma.team.delete({ where: { id: t.id } });
       } catch (e) {
         console.warn(`Could not delete team ${t.name}:`, e);
       }
     }
-  } else if (existingTeams.length < targetCount) {
-    for (let i = existingTeams.length; i < targetCount; i++) {
-      const preset = DEFAULT_TEAM_PRESETS[i % DEFAULT_TEAM_PRESETS.length];
-      const teamName = i < DEFAULT_TEAM_PRESETS.length ? preset.name : `Team ${i + 1}`;
-      const shortName = i < DEFAULT_TEAM_PRESETS.length ? preset.shortName : `T${i + 1}`;
+  } else if (currentTeams.length < targetCount) {
+    let index = 0;
+    while (currentTeams.length < targetCount && index < 50) {
+      const preset = DEFAULT_TEAM_PRESETS[index % DEFAULT_TEAM_PRESETS.length];
+      const candidateName =
+        index < DEFAULT_TEAM_PRESETS.length ? preset.name : `Team ${index + 1}`;
+      const candidateShort =
+        index < DEFAULT_TEAM_PRESETS.length ? preset.shortName : `T${index + 1}`;
 
-      const exists = await prisma.team.findFirst({ where: { seasonId, name: teamName } });
+      const exists = currentTeams.some((ct) => ct.name === candidateName);
       if (!exists) {
-        await prisma.team.create({
+        const created = await prisma.team.create({
           data: {
             seasonId,
-            name: teamName,
-            shortName,
+            name: candidateName,
+            shortName: candidateShort,
             color: preset.color,
           },
         });
+        currentTeams.push(created);
       }
+      index++;
     }
   }
 }
