@@ -3,6 +3,19 @@ import { prisma } from '@/lib/db/prisma';
 import { verifyAuthRequest } from '@/lib/auth/session';
 import { logAuditAction } from '@/lib/audit/logger';
 
+const DEFAULT_TEAM_PRESETS = [
+  { name: 'Team Merah', shortName: 'MRH', color: '#EF4444' },
+  { name: 'Team Hitam', shortName: 'HTM', color: '#18181B' },
+  { name: 'Team Biru', shortName: 'BRU', color: '#3B82F6' },
+  { name: 'Team Putih', shortName: 'PTH', color: '#F4F4F5' },
+  { name: 'Team Hijau', shortName: 'HJU', color: '#10B981' },
+  { name: 'Team Kuning', shortName: 'KNG', color: '#E2F100' },
+  { name: 'Team Oranye', shortName: 'ONY', color: '#F97316' },
+  { name: 'Team Ungu', shortName: 'UNG', color: '#8B5CF6' },
+  { name: 'Team Pink', shortName: 'PNK', color: '#EC4899' },
+  { name: 'Team Abu', shortName: 'ABU', color: '#6B7280' },
+];
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const seasonId = searchParams.get('seasonId');
@@ -38,15 +51,20 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { seasonId, name, date, description, status } = await req.json();
+    const { seasonId, name, date, description, status, totalTeams } = await req.json();
 
     if (!seasonId || !name || !date) {
       return NextResponse.json({ error: 'Season, Nama Gameweek, dan Tanggal Pertandingan wajib diisi.' }, { status: 400 });
     }
 
+    const season = await prisma.season.findUnique({ where: { id: seasonId } });
+    if (!season) {
+      return NextResponse.json({ error: 'Season Aktif tidak ditemukan.' }, { status: 400 });
+    }
+
     const inputDate = new Date(date);
-    const startOfDay = new Date(inputDate.setHours(0, 0, 0, 0));
-    const endOfDay = new Date(inputDate.setHours(23, 59, 59, 999));
+    const startOfDay = new Date(new Date(date).setHours(0, 0, 0, 0));
+    const endOfDay = new Date(new Date(date).setHours(23, 59, 59, 999));
 
     // Duplicate Date Check
     const existingDate = await prisma.gameweek.findFirst({
@@ -86,12 +104,41 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    // Auto-generate teams if totalTeams is provided and no teams exist yet for this season
+    if (totalTeams && Number(totalTeams) > 0) {
+      const numTeams = Number(totalTeams);
+      const existingTeamsCount = await prisma.team.count({ where: { seasonId } });
+
+      if (existingTeamsCount < numTeams) {
+        const teamsToCreate = [];
+        for (let i = existingTeamsCount; i < numTeams; i++) {
+          const preset = DEFAULT_TEAM_PRESETS[i % DEFAULT_TEAM_PRESETS.length];
+          const teamName = i < DEFAULT_TEAM_PRESETS.length ? preset.name : `Team ${i + 1}`;
+          const shortName = i < DEFAULT_TEAM_PRESETS.length ? preset.shortName : `T${i + 1}`;
+
+          teamsToCreate.push({
+            seasonId,
+            name: teamName,
+            shortName,
+            color: preset.color,
+          });
+        }
+
+        for (const t of teamsToCreate) {
+          const exists = await prisma.team.findFirst({ where: { seasonId, name: t.name } });
+          if (!exists) {
+            await prisma.team.create({ data: t });
+          }
+        }
+      }
+    }
+
     await logAuditAction({
       userId: session.userId,
       action: 'CREATE',
       entity: 'Gameweek',
       entityId: newGameweek.id,
-      description: `Membuat Gameweek baru: ${newGameweek.name}`,
+      description: `Membuat Gameweek baru: ${newGameweek.name} dengan ${totalTeams || 0} pembagian tim`,
     });
 
     return NextResponse.json(newGameweek, { status: 201 });
@@ -115,7 +162,6 @@ export async function PUT(req: NextRequest) {
     }
 
     if (date) {
-      const inputDate = new Date(date);
       const startOfDay = new Date(new Date(date).setHours(0, 0, 0, 0));
       const endOfDay = new Date(new Date(date).setHours(23, 59, 59, 999));
 

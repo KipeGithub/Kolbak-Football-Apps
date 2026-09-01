@@ -1,16 +1,16 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Layers, Zap, Plus, Clock, Info } from 'lucide-react';
+import { Layers, Zap, Plus, Clock, Info, ShieldAlert, CheckCircle } from 'lucide-react';
 
 export default function AdminMatchesPage() {
   const [seasons, setSeasons] = useState<any[]>([]);
-  const [selectedSeasonId, setSelectedSeasonId] = useState('');
   const [activeSeasonObj, setActiveSeasonObj] = useState<any>(null);
+  const [selectedSeasonId, setSelectedSeasonId] = useState('');
 
   const [gameweeks, setGameweeks] = useState<any[]>([]);
-  const [selectedGameweekId, setSelectedGameweekId] = useState('');
   const [activeGameweekObj, setActiveGameweekObj] = useState<any>(null);
+  const [selectedGameweekId, setSelectedGameweekId] = useState('');
 
   const [venues, setVenues] = useState<any[]>([]);
   const [teams, setTeams] = useState<any[]>([]);
@@ -35,10 +35,12 @@ export default function AdminMatchesPage() {
       .then((res) => res.json())
       .then((data) => {
         setSeasons(data);
-        const active = data.find((s: any) => s.status === 'ACTIVE') || data[0];
+        const active = data.find((s: any) => s.status === 'ACTIVE');
         if (active) {
-          setSelectedSeasonId(active.id);
           setActiveSeasonObj(active);
+          setSelectedSeasonId(active.id);
+        } else if (data.length > 0) {
+          setSelectedSeasonId(data[0].id);
         }
       });
 
@@ -60,10 +62,12 @@ export default function AdminMatchesPage() {
       .then((res) => res.json())
       .then((data) => {
         setGameweeks(data);
-        const activeGw = data.find((g: any) => g.status === 'ACTIVE') || data[0];
+        const activeGw = data.find((g: any) => g.status === 'ACTIVE');
         if (activeGw) {
-          setSelectedGameweekId(activeGw.id);
           setActiveGameweekObj(activeGw);
+          setSelectedGameweekId(activeGw.id);
+        } else if (data.length > 0) {
+          setSelectedGameweekId(data[0].id);
         }
       });
 
@@ -163,9 +167,11 @@ export default function AdminMatchesPage() {
         <div>
           <h1 className="text-2xl font-black text-white flex items-center gap-2">
             <Layers className="w-6 h-6 text-kolbak-yellow" />
-            <span>MANAJEMEN FIXTURES & JADWAL</span>
+            <span>MANAJEMEN JADWAL PERTANDINGAN (DAUN)</span>
           </h1>
-          <p className="text-zinc-400 text-xs mt-1">Generate jadwal otomatis Round-Robin atau buat pertandingan manual.</p>
+          <p className="text-zinc-400 text-xs mt-1">
+            Hierarki: Season (Akar) &rarr; Gameweek (Batang Besar) &rarr; Team/Roster (Batang Kecil) &rarr; Match Schedule (Daun).
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-xs">
@@ -201,23 +207,28 @@ export default function AdminMatchesPage() {
         </div>
       </div>
 
-      {/* Info Alert on Active Season & Gameweek Target */}
-      <div className="bg-zinc-900/90 border border-kolbak-yellow/40 rounded-2xl p-4 flex items-center gap-3">
-        <Info className="w-5 h-5 text-kolbak-yellow shrink-0" />
-        <div className="text-xs text-zinc-300">
-          <span>Target Generasi Jadwal: </span>
-          <strong className="text-white">{currentSeasonObj?.name}</strong> &rarr;{' '}
-          <strong className="text-kolbak-yellow">{currentGameweekObj?.name}</strong>
-          {currentGameweekObj?.date && (
-            <span className="text-zinc-400 block mt-0.5 font-mono">
-              Tanggal: {new Date(currentGameweekObj.date).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-            </span>
-          )}
+      {/* Lock Banner / Info Banner */}
+      {isCurrentSelectionActive ? (
+        <div className="bg-zinc-900 border border-emerald-500/40 p-4 rounded-2xl flex items-center gap-3 shadow-md">
+          <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" />
+          <div className="text-xs text-zinc-300">
+            <span>Target Generasi Jadwal: </span>
+            <strong className="text-white font-black">{currentSeasonObj?.name}</strong> &rarr;{' '}
+            <strong className="text-kolbak-yellow font-black">{currentGameweekObj?.name}</strong>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="bg-rose-950/80 border border-rose-800 p-4 rounded-2xl flex items-center gap-3 shadow-md">
+          <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0" />
+          <div className="text-xs text-rose-200">
+            <strong className="font-extrabold block text-sm">DAUN (JADWAL PERTANDINGAN) TERKUNCI!</strong>
+            <span>Generasi jadwal hanya dapat dioperasikan pada Season & Gameweek yang sedang AKTIF. Saat ini Anda sedang dalam mode Read-Only.</span>
+          </div>
+        </div>
+      )}
 
       {/* Generator Option Cards — ONLY SHOW WHEN ACTIVE GAMEWEEK IS SELECTED */}
-      {isCurrentSelectionActive ? (
+      {isCurrentSelectionActive && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           {/* OPTION A: AUTOMATIC ROUND ROBIN (BOOKING TIME RANGE) */}
           <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4 shadow-lg">
@@ -371,10 +382,6 @@ export default function AdminMatchesPage() {
               </button>
             </form>
           </div>
-        </div>
-      ) : (
-        <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 text-center text-xs text-zinc-400">
-          ℹ️ Opsi generator fixture tersembunyi karena Anda sedang melihat Gameweek/Season yang tidak aktif (Mode Read-Only).
         </div>
       )}
 
