@@ -4,14 +4,17 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ScoreBoard } from '@/components/ScoreBoard';
 import { LeaderboardTable } from '@/components/LeaderboardTable';
-import { Calendar, Radio, ClipboardCheck, ArrowRight, Activity, Trophy } from 'lucide-react';
+import { Calendar, Radio, ClipboardCheck, ArrowRight, Activity, Trophy, CheckCircle, Flame } from 'lucide-react';
 
 export default function HomePage() {
   const [seasons, setSeasons] = useState<any[]>([]);
+  const [activeSeason, setActiveSeason] = useState<any>(null);
   const [selectedSeasonId, setSelectedSeasonId] = useState<string>('');
-  const [activeSeasonName, setActiveSeasonName] = useState<string>('');
+
   const [gameweeks, setGameweeks] = useState<any[]>([]);
+  const [activeGameweek, setActiveGameweek] = useState<any>(null);
   const [selectedGameweekId, setSelectedGameweekId] = useState<string>('');
+
   const [matches, setMatches] = useState<any[]>([]);
   const [topScorers, setTopScorers] = useState<any[]>([]);
   const [topAssists, setTopAssists] = useState<any[]>([]);
@@ -25,23 +28,10 @@ export default function HomePage() {
         const seasonsData = await resSeasons.json();
         setSeasons(seasonsData);
 
-        const activeSeason = seasonsData.find((s: any) => s.status === 'ACTIVE') || seasonsData[0];
-        if (activeSeason) {
-          setSelectedSeasonId(activeSeason.id);
-          setActiveSeasonName(activeSeason.name);
-
-          const resGw = await fetch(`/api/gameweeks?seasonId=${activeSeason.id}`);
-          const gwData = await resGw.json();
-          setGameweeks(gwData);
-
-          const activeGw = gwData.find((g: any) => g.status === 'ACTIVE') || gwData[0];
-          if (activeGw) setSelectedGameweekId(activeGw.id);
-
-          // Fetch Active Season Top Scorers & Top Assists
-          const resStats = await fetch(`/api/statistics?seasonId=${activeSeason.id}`);
-          const statsData = await resStats.json();
-          setTopScorers(statsData.topScorers || []);
-          setTopAssists(statsData.topAssists || []);
+        const active = seasonsData.find((s: any) => s.status === 'ACTIVE') || seasonsData[0];
+        if (active) {
+          setActiveSeason(active);
+          setSelectedSeasonId(active.id);
         }
 
         const resAtt = await fetch('/api/attendance');
@@ -52,6 +42,37 @@ export default function HomePage() {
     }
     loadData();
   }, []);
+
+  // Load Gameweeks when Season changes
+  useEffect(() => {
+    if (!selectedSeasonId) return;
+
+    async function loadGameweeks() {
+      try {
+        const resGw = await fetch(`/api/gameweeks?seasonId=${selectedSeasonId}`);
+        const gwData = await resGw.json();
+        setGameweeks(gwData);
+
+        const activeGw = gwData.find((g: any) => g.status === 'ACTIVE') || gwData[0];
+        if (activeGw) {
+          setActiveGameweek(activeGw);
+          setSelectedGameweekId(activeGw.id);
+        } else {
+          setActiveGameweek(null);
+          setSelectedGameweekId('');
+        }
+
+        // Fetch Top Scorers & Top Assists
+        const resStats = await fetch(`/api/statistics?seasonId=${selectedSeasonId}`);
+        const statsData = await resStats.json();
+        setTopScorers(statsData.topScorers || []);
+        setTopAssists(statsData.topAssists || []);
+      } catch (err) {
+        console.error('Failed to load gameweeks:', err);
+      }
+    }
+    loadGameweeks();
+  }, [selectedSeasonId]);
 
   // Fetch matches for selected gameweek/season
   useEffect(() => {
@@ -94,6 +115,7 @@ export default function HomePage() {
   }, []);
 
   const liveMatches = matches.filter((m) => m.status === 'LIVE');
+  const isSelectedGameweekActive = activeGameweek?.id === selectedGameweekId;
 
   return (
     <div className="space-y-8">
@@ -111,7 +133,7 @@ export default function HomePage() {
               KOLBAK <span className="text-kolbak-yellow">APPS</span>
             </h1>
             <p className="text-zinc-300 text-sm sm:text-base font-medium italic leading-relaxed">
-              &quot;Mari olahraga dan hilangkan gundah lara, Jangan serius ini hanya ngesang belaka.&quot;
+              &quot;Mari olahraga dan hilangkan gundah lara, Jangan serious ini hanya ngesang belaka.&quot;
             </p>
           </div>
 
@@ -151,6 +173,21 @@ export default function HomePage() {
         </div>
       )}
 
+      {/* Active Gameweek Context Banner */}
+      {activeSeason && activeGameweek && (
+        <div className="bg-zinc-900 border border-emerald-500/40 p-4 rounded-2xl flex items-center gap-3 shadow-md">
+          <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" />
+          <div className="text-xs text-zinc-300">
+            <span>Menampilkan data kompetisi untuk </span>
+            <strong className="text-white font-black">{activeSeason.name}</strong> &rarr;{' '}
+            <strong className="text-kolbak-yellow font-black">{activeGameweek.name} (AKTIF)</strong>
+            <span className="text-zinc-400 block font-mono text-[11px] mt-0.5">
+              Jadwal, klasemen, dan statistik terupdate otomatis secara real-time.
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Filters Bar: Season & Gameweek Selector */}
       <div className="bg-zinc-900/90 border border-zinc-800 p-4 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm">
         <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -158,16 +195,12 @@ export default function HomePage() {
           <span className="font-bold text-sm text-white">SEASON:</span>
           <select
             value={selectedSeasonId}
-            onChange={(e) => {
-              setSelectedSeasonId(e.target.value);
-              const found = seasons.find((s) => s.id === e.target.value);
-              if (found) setActiveSeasonName(found.name);
-            }}
+            onChange={(e) => setSelectedSeasonId(e.target.value)}
             className="bg-black border border-zinc-700 text-white text-xs font-bold rounded-lg px-3 py-2 focus:outline-none focus:border-kolbak-yellow"
           >
             {seasons.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name} {s.status === 'ACTIVE' ? '(ACTIVE)' : ''}
+                {s.name} {s.status === 'ACTIVE' ? '(AKTIF)' : ''}
               </option>
             ))}
           </select>
@@ -179,12 +212,12 @@ export default function HomePage() {
           <select
             value={selectedGameweekId}
             onChange={(e) => setSelectedGameweekId(e.target.value)}
-            className="bg-black border border-zinc-700 text-white text-xs font-bold rounded-lg px-3 py-2 focus:outline-none focus:border-kolbak-yellow"
+            className="bg-black border border-zinc-700 text-kolbak-yellow text-xs font-extrabold rounded-lg px-3 py-2 focus:outline-none focus:border-kolbak-yellow"
           >
-            <option value="">Semua Gameweek</option>
+            <option value="">Semua Pekan</option>
             {gameweeks.map((g) => (
               <option key={g.id} value={g.id}>
-                {g.name} ({new Date(g.date).toLocaleDateString('id-ID')})
+                {g.name} {g.status === 'ACTIVE' ? '(AKTIF BERJALAN)' : ''}
               </option>
             ))}
           </select>
@@ -196,7 +229,7 @@ export default function HomePage() {
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-extrabold text-white flex items-center gap-2">
             <Calendar className="w-5 h-5 text-kolbak-yellow" />
-            <span>JADWAL & HASIL PERTANDINGAN</span>
+            <span>JADWAL & HASIL PERTANDINGAN {isSelectedGameweekActive ? '(GAMEWEEK AKTIF)' : ''}</span>
           </h2>
           <Link href="/schedule" className="text-xs text-kolbak-yellow hover:underline font-bold">
             Lihat Semua Jadwal &rarr;
@@ -220,8 +253,8 @@ export default function HomePage() {
       <div className="space-y-4">
         <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
           <h2 className="text-xl font-extrabold text-white flex items-center gap-2">
-            <Trophy className="w-5 h-5 text-kolbak-yellow" />
-            <span>LEADERBOARD {activeSeasonName || 'SEASON AKTIF'}</span>
+            <Flame className="w-5 h-5 text-kolbak-yellow" />
+            <span>LEADERBOARD {activeSeason?.name || 'SEASON AKTIF'}</span>
           </h2>
         </div>
         <LeaderboardTable topScorers={topScorers} topAssists={topAssists} />

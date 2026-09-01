@@ -37,12 +37,15 @@ export async function calculateTeamStandings(
   seasonId: string,
   gameweekId?: string
 ): Promise<TeamStanding[]> {
-  // Fetch teams for the season
+  const teamsWhere: any = { seasonId };
+  if (gameweekId) {
+    teamsWhere.gameweekId = gameweekId;
+  }
+
   const teams = await prisma.team.findMany({
-    where: { seasonId },
+    where: teamsWhere,
   });
 
-  // Fetch finished matches for the season (optionally filtered by gameweek)
   const matchesWhere: any = {
     seasonId,
     status: 'FINISHED',
@@ -127,81 +130,98 @@ export async function calculateTeamStandings(
     }
   });
 
-  const standings = Array.from(standingsMap.values()).map((s) => ({
-    ...s,
-    goalDifference: s.goalsFor - s.goalsAgainst,
-    form: s.form.slice(-5), // Last 5 matches
-  }));
+  const standingsList = Array.from(standingsMap.values());
 
-  // Sort standings: Points desc -> GD desc -> GF desc -> Name asc
-  standings.sort((a, b) => {
+  standingsList.forEach((t) => {
+    t.goalDifference = t.goalsFor - t.goalsAgainst;
+  });
+
+  standingsList.sort((a, b) => {
     if (b.points !== a.points) return b.points - a.points;
     if (b.goalDifference !== a.goalDifference) return b.goalDifference - a.goalDifference;
     if (b.goalsFor !== a.goalsFor) return b.goalsFor - a.goalsFor;
     return a.teamName.localeCompare(b.teamName);
   });
 
-  return standings;
+  return standingsList;
 }
 
 export async function calculatePlayerLeaderboards(
   seasonId?: string,
   gameweekId?: string
 ): Promise<{ topScorers: PlayerStat[]; topAssists: PlayerStat[] }> {
-  // Build match query filter if season/gameweek provided
-  const matchFilter: any = {};
-  if (seasonId) matchFilter.seasonId = seasonId;
-  if (gameweekId) matchFilter.gameweekId = gameweekId;
+  const goalWhere: any = {};
+  if (seasonId || gameweekId) {
+    goalWhere.match = {};
+    if (seasonId) goalWhere.match.seasonId = seasonId;
+    if (gameweekId) goalWhere.match.gameweekId = gameweekId;
+  }
 
-  // Get all players with primary membership info
-  const players = await prisma.player.findMany({
+  const goals = await prisma.goal.findMany({
+    where: goalWhere,
     include: {
-      memberships: {
-        include: { team: true },
-        take: 1,
+      scorer: {
+        include: {
+          memberships: {
+            include: { team: true },
+          },
+        },
       },
-      matchPlayers: {
-        where: Object.keys(matchFilter).length > 0 ? { match: matchFilter } : undefined,
-      },
-      goals: {
-        where: Object.keys(matchFilter).length > 0 ? { match: matchFilter } : undefined,
-      },
-      assists: {
-        where: Object.keys(matchFilter).length > 0 ? { match: matchFilter } : undefined,
+      assist: {
+        include: {
+          memberships: {
+            include: { team: true },
+          },
+        },
       },
     },
   });
 
-  const stats: PlayerStat[] = players.map((p) => {
-    const mainMembership = p.memberships[0];
-    const matchesPlayed = p.matchPlayers.length;
-    const goalsCount = p.goals.filter((g) => !g.isOwnGoal).length;
-    const assistsCount = p.assists.length;
+  const playerStatsMap: Map<string, PlayerStat> = new Map();
 
-    return {
-      playerId: p.id,
-      name: p.name,
-      nickname: p.nickname,
-      jerseyNumber: p.jerseyNumber,
-      position: p.position,
-      photo: p.photo,
-      mainTeamName: mainMembership?.team?.name || null,
-      mainTeamColor: mainMembership?.team?.color || null,
-      matchesPlayed,
-      goals: goalsCount,
-      assists: assistsCount,
-      goalsPerMatch: matchesPlayed > 0 ? Number((goalsCount / matchesPlayed).toFixed(2)) : 0,
-      assistsPerMatch: matchesPlayed > 0 ? Number((assistsCount / matchesPlayed).toFixed(2)) : 0,
-    };
+  const getOrCreatePlayerStat = (player: any): PlayerStat => {
+    if (!playerStatsMap.has(player.id)) {
+      const primaryMembership = player.memberships && player.memberships.length > 0 ? player.memberships[0] : null;
+      playerStatsMap.set(player.id, {
+        playerId: player.id,
+        name: player.name,
+        nickname: player.nickname,
+        jerseyNumber: player.jerseyNumber,
+        position: player.position,
+        photo: player.photo,
+        mainTeamName: primaryMembership?.team?.name || null,
+        mainTeamColor: primaryMembership?.team?.color || null,
+        matchesPlayed: 0,
+        goals: 0,
+        assists: 0,
+        goalsPerMatch: 0,
+        assistsPerMatch: 0,
+      });
+    }
+    return playerStatsMap.get(player.id)!;
+  };
+
+  goals.forEach((g) => {
+    if (g.scorer) {
+      const stat = getOrCreatePlayerStat(g.scorer);
+      stat.goals += 1;
+    }
+
+    if (g.assist) {
+      const stat = getOrCreatePlayerStat(g.assist);
+      stat.assists += 1;
+    }
   });
 
-  const topScorers = [...stats]
-    .filter((s) => s.goals > 0)
-    .sort((a, b) => b.goals - a.goals || a.matchesPlayed - b.matchesPlayed);
+  const allStats = Array.from(playerStatsMap.values());
 
-  const topAssists = [...stats]
-    .filter((s) => s.assists > 0)
-    .sort((a, b) => b.assists - a.assists || a.matchesPlayed - b.matchesPlayed);
+  const topScorers = [...allStats]
+    .filter((p) => p.goals > 0)
+    .sort((a, b) => b.goals - a.goals || a.name.localeCompare(b.name));
+
+  const topAssists = [...allStats]
+    .filter((p) => p.assists > 0)
+    .sort((a, b) => b.assists - a.assists || a.name.localeCompare(b.name));
 
   return { topScorers, topAssists };
 }
