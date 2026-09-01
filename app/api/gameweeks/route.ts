@@ -24,29 +24,6 @@ export async function GET(req: NextRequest) {
     const where: any = {};
     if (seasonId) where.seasonId = seasonId;
 
-    const todayStr = new Date().toISOString().split('T')[0];
-
-    // Refresh statuses dynamically based on date
-    const allGw = await prisma.gameweek.findMany({ where });
-
-    for (const gw of allGw) {
-      const gwDateStr = new Date(gw.date).toISOString().split('T')[0];
-      let newStatus = gw.status;
-
-      if (gwDateStr < todayStr && gw.status !== 'COMPLETED') {
-        newStatus = 'COMPLETED';
-      } else if (gwDateStr === todayStr && gw.status !== 'ACTIVE') {
-        newStatus = 'ACTIVE';
-      }
-
-      if (newStatus !== gw.status) {
-        await prisma.gameweek.update({
-          where: { id: gw.id },
-          data: { status: newStatus },
-        });
-      }
-    }
-
     const gameweeks = await prisma.gameweek.findMany({
       where,
       orderBy: { date: 'asc' },
@@ -125,10 +102,12 @@ export async function POST(req: NextRequest) {
     const inputDateStr = gwDate.toISOString().split('T')[0];
 
     let calculatedStatus = status || 'UPCOMING';
-    if (inputDateStr < todayStr) {
-      calculatedStatus = 'COMPLETED';
-    } else if (inputDateStr === todayStr) {
-      calculatedStatus = 'ACTIVE';
+    if (!status) {
+      if (inputDateStr < todayStr) {
+        calculatedStatus = 'COMPLETED';
+      } else if (inputDateStr === todayStr) {
+        calculatedStatus = 'ACTIVE';
+      }
     }
 
     // Safely calculate unique max week number
@@ -289,8 +268,10 @@ export async function PUT(req: NextRequest) {
       }
     }
 
-    // Only 1 ACTIVE gameweek allowed
-    if (status === 'ACTIVE') {
+    const nextStatus = status || currentGw.status;
+
+    // Only 1 ACTIVE gameweek allowed per season
+    if (nextStatus === 'ACTIVE') {
       await prisma.gameweek.updateMany({
         where: { id: { not: id }, seasonId: targetSeasonId, status: 'ACTIVE' },
         data: { status: 'COMPLETED' },
@@ -303,7 +284,7 @@ export async function PUT(req: NextRequest) {
         name,
         date: date ? new Date(date) : undefined,
         description,
-        status: status || currentGw.status,
+        status: nextStatus,
       },
     });
 
