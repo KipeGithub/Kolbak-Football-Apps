@@ -102,6 +102,56 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(match, { status: 201 });
   } catch (error: any) {
-    return NextResponse.json({ error: 'Gagal membuat pertandingan.' }, { status: 500 });
+    console.error('Create match error:', error);
+    return NextResponse.json({ error: error?.message || 'Gagal membuat pertandingan.' }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  const session = await verifyAuthRequest(req);
+  if (!session) {
+    return NextResponse.json({ error: 'Akses ditolak.' }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const gameweekId = searchParams.get('gameweekId');
+  const matchId = searchParams.get('id');
+
+  try {
+    if (gameweekId) {
+      const matchesToClean = await prisma.match.findMany({
+        where: { gameweekId },
+        select: { id: true },
+      });
+      const matchIds = matchesToClean.map((m) => m.id);
+
+      if (matchIds.length > 0) {
+        await prisma.goal.deleteMany({ where: { matchId: { in: matchIds } } });
+        await prisma.matchPlayer.deleteMany({ where: { matchId: { in: matchIds } } });
+        await prisma.match.deleteMany({ where: { gameweekId } });
+      }
+
+      await logAuditAction({
+        userId: session.userId,
+        action: 'CLEAN_MATCHES',
+        entity: 'Gameweek',
+        entityId: gameweekId,
+        description: `Membersihkan ${matchIds.length} pertandingan pada Gameweek ${gameweekId}`,
+      });
+
+      return NextResponse.json({ success: true, count: matchIds.length });
+    }
+
+    if (matchId) {
+      await prisma.goal.deleteMany({ where: { matchId } });
+      await prisma.matchPlayer.deleteMany({ where: { matchId } });
+      await prisma.match.delete({ where: { id: matchId } });
+      return NextResponse.json({ success: true });
+    }
+
+    return NextResponse.json({ error: 'ID Match atau Gameweek wajib diisi.' }, { status: 400 });
+  } catch (error: any) {
+    console.error('Delete match error:', error);
+    return NextResponse.json({ error: 'Gagal membersihkan pertandingan.' }, { status: 500 });
   }
 }

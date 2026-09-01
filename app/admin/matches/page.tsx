@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Calendar, Play, CheckCircle, Shield, Plus, Clock, MapPin, Zap, RefreshCw, AlertTriangle, ShieldAlert, Trash2 } from 'lucide-react';
+import { Calendar, Play, CheckCircle, Shield, Plus, Clock, MapPin, Zap, RefreshCw, AlertTriangle, ShieldAlert, Trash2, Lock } from 'lucide-react';
 
 export default function AdminMatchesPage() {
   const [seasons, setSeasons] = useState<any[]>([]);
@@ -114,6 +114,11 @@ export default function AdminMatchesPage() {
 
   const handleGenerateAutoFixtures = async () => {
     setAutoMessage('');
+    if (matches.length > 0) {
+      setAutoMessage('Jadwal pertandingan sudah ada. Silakan bersihkan laga terlebih dahulu jika ingin membuat ulang.');
+      return;
+    }
+
     if (teams.length < 2) {
       setAutoMessage('Minimal 2 tim harus terdaftar pada Gameweek ini untuk membuat jadwal otomatis.');
       return;
@@ -155,11 +160,11 @@ export default function AdminMatchesPage() {
     setManualMessage('');
 
     if (manualHomeTeamId === manualAwayTeamId) {
-      setManualMessage('Tim Merah / Tim Home tidak boleh bertanding melawan dirinya sendiri.');
+      setManualMessage('Tim Home dan Away tidak boleh sama.');
       return;
     }
 
-    // Rematch Check: check if match between these two teams already exists in this gameweek
+    // Rematch Check
     const existingMatch = matches.find(
       (m) =>
         (m.homeTeamId === manualHomeTeamId && m.awayTeamId === manualAwayTeamId) ||
@@ -207,13 +212,26 @@ export default function AdminMatchesPage() {
   };
 
   const handleCleanMatches = async () => {
+    if (!selectedGameweekId) return;
     if (!confirm('Bersihkan semua jadwal pertandingan pada Gameweek ini?')) return;
 
-    for (const m of matches) {
-      await fetch(`/api/matches/${m.id}`, { method: 'DELETE' });
+    try {
+      const res = await fetch(`/api/matches?gameweekId=${selectedGameweekId}`, {
+        method: 'DELETE',
+      });
+
+      if (res.ok) {
+        setAutoMessage('Semua jadwal pertandingan pada Gameweek ini berhasil dibersihkan.');
+        fetchMatches();
+      } else {
+        alert('Gagal membersihkan pertandingan.');
+      }
+    } catch (err) {
+      alert('Terjadi kesalahan jaringan.');
     }
-    fetchMatches();
   };
+
+  const hasExistingMatches = matches.length > 0;
 
   return (
     <div className="space-y-8">
@@ -324,7 +342,8 @@ export default function AdminMatchesPage() {
               <select
                 value={selectedVenueId}
                 onChange={(e) => setSelectedVenueId(e.target.value)}
-                className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
+                disabled={hasExistingMatches}
+                className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none disabled:opacity-50"
               >
                 {venues.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -341,7 +360,8 @@ export default function AdminMatchesPage() {
                   type="time"
                   value={bookingStartTime}
                   onChange={(e) => setBookingStartTime(e.target.value)}
-                  className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none font-mono"
+                  disabled={hasExistingMatches}
+                  className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none font-mono disabled:opacity-50"
                 />
               </div>
 
@@ -351,19 +371,35 @@ export default function AdminMatchesPage() {
                   type="time"
                   value={bookingEndTime}
                   onChange={(e) => setBookingEndTime(e.target.value)}
-                  className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none font-mono"
+                  disabled={hasExistingMatches}
+                  className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none font-mono disabled:opacity-50"
                 />
               </div>
             </div>
 
             <button
               onClick={handleGenerateAutoFixtures}
-              disabled={isGenerating || teams.length < 2}
-              className="w-full bg-kolbak-yellow hover:bg-kolbak-yellowHover text-black font-extrabold py-3 rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+              disabled={isGenerating || teams.length < 2 || hasExistingMatches}
+              className="w-full bg-kolbak-yellow hover:bg-kolbak-yellowHover text-black font-extrabold py-3 rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <RefreshCw className={`w-4 h-4 ${isGenerating ? 'animate-spin' : ''}`} />
-              <span>GENERATE ROUND-ROBIN FIXTURE ({teams.length} TIM)</span>
+              {hasExistingMatches ? (
+                <>
+                  <Lock className="w-4 h-4 text-black" />
+                  <span>JADWAL SUDAH DIBUAT ({matches.length} LAGA)</span>
+                </>
+              ) : (
+                <>
+                  <RefreshCw className={`w-4 h-4 ${isGenerating ? 'animate-spin' : ''}`} />
+                  <span>GENERATE ROUND-ROBIN FIXTURE ({teams.length} TIM)</span>
+                </>
+              )}
             </button>
+
+            {hasExistingMatches && (
+              <span className="text-[10px] text-kolbak-yellow block font-mono">
+                🔒 Jadwal pertandingan untuk Gameweek ini sudah dibuat ({matches.length} Pertandingan). Tombol generate dikunci. Silakan klik &quot;Bersihkan Laga Gameweek Ini&quot; jika ingin membuat ulang.
+              </span>
+            )}
           </div>
         </div>
 
@@ -469,7 +505,7 @@ export default function AdminMatchesPage() {
           {matches.length > 0 && (
             <button
               onClick={handleCleanMatches}
-              className="text-xs bg-rose-950/80 hover:bg-rose-900 border border-rose-800 text-rose-300 font-bold px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition-all"
+              className="text-xs bg-rose-950/80 hover:bg-rose-900 border border-rose-800 text-rose-300 font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Bersihkan Laga Gameweek Ini</span>
