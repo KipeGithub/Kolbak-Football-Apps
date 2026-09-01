@@ -1,35 +1,36 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Layers, Zap, Plus, Clock, Info, ShieldAlert, CheckCircle } from 'lucide-react';
+import { Calendar, Play, CheckCircle, Shield, Plus, Clock, MapPin, Zap, RefreshCw, AlertTriangle, ShieldAlert, Trash2 } from 'lucide-react';
 
 export default function AdminMatchesPage() {
   const [seasons, setSeasons] = useState<any[]>([]);
-  const [selectedSeasonId, setSelectedSeasonId] = useState('');
   const [activeSeasonObj, setActiveSeasonObj] = useState<any>(null);
+  const [selectedSeasonId, setSelectedSeasonId] = useState('');
 
   const [gameweeks, setGameweeks] = useState<any[]>([]);
-  const [selectedGameweekId, setSelectedGameweekId] = useState('');
   const [activeGameweekObj, setActiveGameweekObj] = useState<any>(null);
+  const [selectedGameweekId, setSelectedGameweekId] = useState('');
 
-  const [venues, setVenues] = useState<any[]>([]);
   const [teams, setTeams] = useState<any[]>([]);
+  const [venues, setVenues] = useState<any[]>([]);
   const [matches, setMatches] = useState<any[]>([]);
 
-  // Automatic Round-Robin Booking Time Generator State
+  // Auto Generate Form State
   const [selectedVenueId, setSelectedVenueId] = useState('');
   const [bookingStartTime, setBookingStartTime] = useState('19:00');
   const [bookingEndTime, setBookingEndTime] = useState('21:00');
   const [autoMessage, setAutoMessage] = useState('');
+  const [isGenerating, setIsGenerating] = useState(false);
 
-  // Manual Fixture Form
-  const [homeTeamId, setHomeTeamId] = useState('');
-  const [awayTeamId, setAwayTeamId] = useState('');
+  // Manual Match Form State
+  const [manualHomeTeamId, setManualHomeTeamId] = useState('');
+  const [manualAwayTeamId, setManualAwayTeamId] = useState('');
   const [manualVenueId, setManualVenueId] = useState('');
-  const [manualStartTime, setManualStartTime] = useState('19:00');
-  const [manualError, setManualError] = useState('');
-  const [manualSuccess, setManualSuccess] = useState('');
+  const [manualTime, setManualTime] = useState('19:00');
+  const [manualMessage, setManualMessage] = useState('');
 
+  // Initial Load
   useEffect(() => {
     fetch('/api/seasons')
       .then((res) => res.json())
@@ -40,7 +41,6 @@ export default function AdminMatchesPage() {
           setActiveSeasonObj(active);
           setSelectedSeasonId(active.id);
         } else if (data.length > 0) {
-          // Priority 2 Fallback: latest created season
           setSelectedSeasonId(data[0].id);
         }
       });
@@ -56,6 +56,7 @@ export default function AdminMatchesPage() {
       });
   }, []);
 
+  // Fetch Gameweeks when Season changes
   useEffect(() => {
     if (!selectedSeasonId) return;
 
@@ -68,15 +69,27 @@ export default function AdminMatchesPage() {
           setActiveGameweekObj(activeGw);
           setSelectedGameweekId(activeGw.id);
         } else if (data.length > 0) {
-          // Priority 2 Fallback: latest gameweek
           setSelectedGameweekId(data[0].id);
+        } else {
+          setSelectedGameweekId('');
         }
       });
-
-    fetch(`/api/teams?seasonId=${selectedSeasonId}`)
-      .then((res) => res.json())
-      .then((data) => setTeams(data));
   }, [selectedSeasonId]);
+
+  // Fetch Teams specifically for selected Season & Gameweek
+  useEffect(() => {
+    if (!selectedSeasonId || !selectedGameweekId) return;
+
+    fetch(`/api/teams?seasonId=${selectedSeasonId}&gameweekId=${selectedGameweekId}`)
+      .then((res) => res.json())
+      .then((data) => {
+        setTeams(data);
+        if (data.length >= 2) {
+          setManualHomeTeamId(data[0].id);
+          setManualAwayTeamId(data[1].id);
+        }
+      });
+  }, [selectedSeasonId, selectedGameweekId]);
 
   const fetchMatches = () => {
     if (!selectedSeasonId) return;
@@ -102,89 +115,128 @@ export default function AdminMatchesPage() {
   const handleGenerateAutoFixtures = async () => {
     setAutoMessage('');
     if (teams.length < 2) {
-      setAutoMessage('Minimal 2 tim harus terdaftar pada Season untuk membuat fixture otomatis.');
+      setAutoMessage('Minimal 2 tim harus terdaftar pada Gameweek ini untuk membuat jadwal otomatis.');
       return;
     }
 
+    setIsGenerating(true);
     const teamIds = teams.map((t) => t.id);
 
-    const res = await fetch('/api/fixtures/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        seasonId: selectedSeasonId,
-        gameweekId: selectedGameweekId,
-        venueId: selectedVenueId,
-        teamIds,
-        bookingStartTime,
-        bookingEndTime,
-      }),
-    });
+    try {
+      const res = await fetch('/api/fixtures/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          seasonId: selectedSeasonId,
+          gameweekId: selectedGameweekId,
+          venueId: selectedVenueId,
+          teamIds,
+          bookingStartTime,
+          bookingEndTime,
+        }),
+      });
 
-    const data = await res.json();
-    if (res.ok) {
-      setAutoMessage(`Berhasil membuat ${data.count} jadwal pertandingan otomatis dari ${bookingStartTime} s/d ${bookingEndTime}!`);
-      fetchMatches();
-    } else {
-      setAutoMessage(data.error || 'Gagal generate fixture.');
+      const data = await res.json();
+      if (res.ok) {
+        setAutoMessage(`Berhasil membuat ${data.count} jadwal pertandingan Single Round-Robin!`);
+        fetchMatches();
+      } else {
+        setAutoMessage(data.error || 'Gagal generate fixture.');
+      }
+    } catch (err) {
+      setAutoMessage('Terjadi kesalahan jaringan.');
+    } finally {
+      setIsGenerating(false);
     }
   };
 
-  const handleCreateManualFixture = async (e: React.FormEvent) => {
+  const handleCreateManualMatch = async (e: React.FormEvent) => {
     e.preventDefault();
-    setManualError('');
-    setManualSuccess('');
+    setManualMessage('');
 
-    const gwDateStr = currentGameweekObj?.date
-      ? new Date(currentGameweekObj.date).toISOString().split('T')[0]
-      : new Date().toISOString().split('T')[0];
-    const fullScheduledAt = `${gwDateStr}T${manualStartTime}:00`;
-
-    const res = await fetch('/api/matches', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        seasonId: selectedSeasonId,
-        gameweekId: selectedGameweekId,
-        homeTeamId,
-        awayTeamId,
-        venueId: manualVenueId,
-        scheduledAt: fullScheduledAt,
-      }),
-    });
-
-    const data = await res.json();
-    if (res.ok) {
-      setManualSuccess('Pertandingan manual berhasil dibuat!');
-      setHomeTeamId('');
-      setAwayTeamId('');
-      fetchMatches();
-    } else {
-      setManualError(data.error || 'Gagal membuat pertandingan.');
+    if (manualHomeTeamId === manualAwayTeamId) {
+      setManualMessage('Tim Merah / Tim Home tidak boleh bertanding melawan dirinya sendiri.');
+      return;
     }
+
+    // Rematch Check: check if match between these two teams already exists in this gameweek
+    const existingMatch = matches.find(
+      (m) =>
+        (m.homeTeamId === manualHomeTeamId && m.awayTeamId === manualAwayTeamId) ||
+        (m.homeTeamId === manualAwayTeamId && m.awayTeamId === manualHomeTeamId)
+    );
+
+    if (existingMatch) {
+      setManualMessage('Kedua tim ini sudah memiliki jadwal pertandingan di Gameweek ini. Tidak boleh tanding ulang.');
+      return;
+    }
+
+    if (!selectedGameweekId || !selectedSeasonId) {
+      setManualMessage('Pilih Season & Gameweek terlebih dahulu.');
+      return;
+    }
+
+    const gwObj = gameweeks.find((g) => g.id === selectedGameweekId);
+    const gwDateStr = gwObj ? new Date(gwObj.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+    const scheduledAt = new Date(`${gwDateStr}T${manualTime}:00`);
+
+    try {
+      const res = await fetch('/api/matches', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          seasonId: selectedSeasonId,
+          gameweekId: selectedGameweekId,
+          homeTeamId: manualHomeTeamId,
+          awayTeamId: manualAwayTeamId,
+          venueId: manualVenueId,
+          scheduledAt,
+        }),
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        setManualMessage('Pertandingan manual berhasil ditambahkan!');
+        fetchMatches();
+      } else {
+        setManualMessage(data.error || 'Gagal membuat pertandingan.');
+      }
+    } catch (err) {
+      setManualMessage('Terjadi kesalahan jaringan.');
+    }
+  };
+
+  const handleCleanMatches = async () => {
+    if (!confirm('Bersihkan semua jadwal pertandingan pada Gameweek ini?')) return;
+
+    for (const m of matches) {
+      await fetch(`/api/matches/${m.id}`, { method: 'DELETE' });
+    }
+    fetchMatches();
   };
 
   return (
     <div className="space-y-8">
-      {/* Header Bar */}
-      <div className="border-b border-zinc-800 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Top Header Bar */}
+      <div className="border-b border-zinc-800 pb-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-white flex items-center gap-2">
-            <Layers className="w-6 h-6 text-kolbak-yellow" />
+            <Calendar className="w-6 h-6 text-kolbak-yellow" />
             <span>MANAJEMEN JADWAL PERTANDINGAN</span>
           </h1>
           <p className="text-zinc-400 text-xs mt-1">
-            Generate jadwal pertandingan otomatis atau buat pertandingan secara manual.
+            Generate fixture Single Round-Robin otomatis atau input jadwal pertandingan manual.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          <div className="flex items-center gap-2 bg-zinc-900 px-3 py-1.5 rounded-xl border border-zinc-800">
-            <span className="font-bold text-zinc-300">Season:</span>
+        {/* Filter Selection Bar */}
+        <div className="flex flex-wrap items-center gap-3 bg-zinc-900 px-3 py-2 rounded-xl border border-zinc-800 text-xs">
+          <div className="flex items-center gap-1.5">
+            <span className="font-bold text-zinc-400">Season:</span>
             <select
               value={selectedSeasonId}
               onChange={(e) => setSelectedSeasonId(e.target.value)}
-              className="bg-black text-white font-bold rounded px-2 py-1 focus:outline-none"
+              className="bg-black text-white font-bold rounded-lg px-2.5 py-1 focus:outline-none"
             >
               {seasons.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -194,12 +246,12 @@ export default function AdminMatchesPage() {
             </select>
           </div>
 
-          <div className="flex items-center gap-2 bg-zinc-900 px-3 py-1.5 rounded-xl border border-zinc-800">
-            <span className="font-bold text-zinc-300">Gameweek:</span>
+          <div className="flex items-center gap-1.5">
+            <span className="font-bold text-zinc-400">Gameweek:</span>
             <select
               value={selectedGameweekId}
               onChange={(e) => setSelectedGameweekId(e.target.value)}
-              className="bg-black text-white font-bold rounded px-2 py-1 focus:outline-none"
+              className="bg-black text-kolbak-yellow font-extrabold rounded-lg px-2.5 py-1 focus:outline-none"
             >
               {gameweeks.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -211,211 +263,252 @@ export default function AdminMatchesPage() {
         </div>
       </div>
 
-      {/* Lock Banner / Info Banner / Danger Banner */}
-      {hasAnyActiveStatus && isCurrentSelectionActive ? (
+      {/* Active Status Alert Banner */}
+      {!hasAnyActiveStatus ? (
+        <div className="bg-rose-950/80 border border-rose-800 p-4 rounded-2xl flex items-center gap-3 shadow-md">
+          <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0" />
+          <div className="text-xs text-rose-200">
+            <strong className="font-extrabold block text-sm">PERHATIAN: BELUM ADA SEASON / GAMEWEEK AKTIF</strong>
+            <span>Saat ini belum ada Season atau Gameweek yang berstatus AKTIF. Menunggu Administrator mengaktifkan Season/Gameweek.</span>
+          </div>
+        </div>
+      ) : isCurrentSelectionActive ? (
         <div className="bg-zinc-900 border border-emerald-500/40 p-4 rounded-2xl flex items-center gap-3 shadow-md">
           <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" />
           <div className="text-xs text-zinc-300">
-            <span>Target Generasi Jadwal: </span>
-            <strong className="text-white font-black">{currentSeasonObj?.name}</strong> &rarr;{' '}
-            <strong className="text-kolbak-yellow font-black">{currentGameweekObj?.name}</strong>
+            <span>Mengatur Jadwal Pertandingan untuk </span>
+            <strong className="text-white font-black text-sm">{currentSeasonObj?.name}</strong> &rarr;{' '}
+            <strong className="text-kolbak-yellow font-black text-sm">{currentGameweekObj?.name} (AKTIF)</strong>
+            <span className="text-zinc-400 block font-mono text-[11px] mt-0.5">
+              Terdeteksi {teams.length} Tim Pembagian khusus Gameweek ini.
+            </span>
           </div>
         </div>
       ) : (
-        <div className="bg-rose-950/90 border-2 border-rose-700 p-4 rounded-2xl flex items-center gap-3 shadow-xl">
-          <ShieldAlert className="w-6 h-6 text-rose-400 shrink-0 animate-pulse" />
-          <div className="text-xs text-rose-200">
-            <strong className="font-black text-sm block mb-0.5">PERHATIAN: BELUM ADA SEASON / GAMEWEEK AKTIF</strong>
-            <span>
-              Saat ini belum ada Season atau Gameweek yang berstatus AKTIF. Menunggu Administrator mengaktifkan Season/Gameweek di menu Season atau Gameweek.
-            </span>
+        <div className="bg-amber-950/60 border border-amber-800 p-4 rounded-2xl flex items-center gap-3 shadow-md">
+          <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+          <div className="text-xs text-amber-200">
+            <span>Anda sedang melihat riwayat/draft </span>
+            <strong className="text-white font-bold">{currentGameweekObj?.name}</strong>. Season Aktif saat ini adalah{' '}
+            <strong className="text-white font-bold">{activeSeasonObj?.name}</strong> ({activeGameweekObj?.name}).
           </div>
         </div>
       )}
 
-      {/* Generator Option Cards — ONLY SHOW WHEN ACTIVE GAMEWEEK IS SELECTED */}
-      {isCurrentSelectionActive && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* OPTION A: AUTOMATIC ROUND ROBIN (BOOKING TIME RANGE) */}
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4 shadow-lg">
-            <div className="flex items-center gap-2 border-b border-zinc-800 pb-3">
-              <Zap className="w-5 h-5 text-kolbak-yellow" />
-              <h2 className="text-base font-extrabold text-white">OPTION A — GENERATE AUTOMATICALLY</h2>
-            </div>
-
-            <p className="text-xs text-zinc-400">
-              Sistem akan membagi durasi booking jam ke ke-{teams.length} tim terdaftar secara otomatis tanpa duplikasi matchup pada Gameweek aktif ini.
+      {/* Generator & Manual Match Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        {/* OPTION A: AUTO GENERATE FIXTURES */}
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4 shadow-lg">
+          <div className="border-b border-zinc-800 pb-3">
+            <span className="bg-kolbak-yellow text-black font-extrabold text-[10px] px-2 py-0.5 rounded uppercase">
+              Opsi A (Rekomendasi)
+            </span>
+            <h2 className="text-base font-black text-white flex items-center gap-2 mt-1">
+              <Zap className="w-4 h-4 text-kolbak-yellow" />
+              <span>GENERATE JADWAL PERTANDINGAN OTOMATIS</span>
+            </h2>
+            <p className="text-zinc-400 text-xs mt-1">
+              Sistem akan membuat pertandingan Single Round-Robin antar {teams.length} Tim pada Gameweek ini secara adil tanpa laga tanding ulang.
             </p>
-
-            {autoMessage && (
-              <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-800 text-xs font-semibold text-kolbak-yellow">
-                {autoMessage}
-              </div>
-            )}
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="font-bold text-zinc-300 block mb-1">Pilih Venue / Lapangan</label>
-                <select
-                  value={selectedVenueId}
-                  onChange={(e) => setSelectedVenueId(e.target.value)}
-                  className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
-                >
-                  {venues.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 bg-zinc-950 p-3 rounded-xl border border-zinc-800">
-                <div>
-                  <label className="font-bold text-zinc-300 block mb-1 flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-kolbak-yellow" /> Jam Booking Mulai
-                  </label>
-                  <input
-                    type="time"
-                    required
-                    value={bookingStartTime}
-                    onChange={(e) => setBookingStartTime(e.target.value)}
-                    className="bg-black border border-zinc-700 text-white rounded-xl p-2 w-full focus:outline-none font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-zinc-300 block mb-1 flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-kolbak-yellow" /> Jam Booking Selesai
-                  </label>
-                  <input
-                    type="time"
-                    required
-                    value={bookingEndTime}
-                    onChange={(e) => setBookingEndTime(e.target.value)}
-                    className="bg-black border border-zinc-700 text-white rounded-xl p-2 w-full focus:outline-none font-mono"
-                  />
-                </div>
-              </div>
-
-              <button
-                onClick={handleGenerateAutoFixtures}
-                className="w-full bg-kolbak-yellow hover:bg-kolbak-yellowHover text-black font-extrabold py-3 rounded-xl shadow-lg transition-all flex items-center justify-center gap-2"
-              >
-                <Zap className="w-4 h-4" />
-                <span>GENERATE FIXTURES (AUTO TIME SPLIT)</span>
-              </button>
-            </div>
           </div>
 
-          {/* OPTION B: MANUAL FIXTURE */}
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4 shadow-lg">
-            <div className="flex items-center gap-2 border-b border-zinc-800 pb-3">
-              <Plus className="w-5 h-5 text-kolbak-yellow" />
-              <h2 className="text-base font-extrabold text-white">OPTION B — CREATE FIXTURE MANUALLY</h2>
+          {autoMessage && (
+            <p className={`text-xs p-3 rounded-xl font-semibold ${autoMessage.includes('Berhasil') ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-rose-950 text-rose-300 border border-rose-800'}`}>
+              {autoMessage}
+            </p>
+          )}
+
+          <div className="space-y-4 text-xs">
+            <div>
+              <label className="font-bold text-zinc-300 block mb-1">Pilih Venue / Lapangan</label>
+              <select
+                value={selectedVenueId}
+                onChange={(e) => setSelectedVenueId(e.target.value)}
+                className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
+              >
+                {venues.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            {manualError && <p className="text-xs text-rose-400 bg-rose-950/80 p-2.5 rounded-lg">{manualError}</p>}
-            {manualSuccess && <p className="text-xs text-emerald-400 bg-emerald-950/80 p-2.5 rounded-lg">{manualSuccess}</p>}
-
-            <form onSubmit={handleCreateManualFixture} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="font-bold text-zinc-300 block mb-1">Home Team</label>
-                  <select
-                    required
-                    value={homeTeamId}
-                    onChange={(e) => setHomeTeamId(e.target.value)}
-                    className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
-                  >
-                    <option value="">Pilih Home Team</option>
-                    {teams.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="font-bold text-zinc-300 block mb-1">Away Team</label>
-                  <select
-                    required
-                    value={awayTeamId}
-                    onChange={(e) => setAwayTeamId(e.target.value)}
-                    className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
-                  >
-                    <option value="">Pilih Away Team</option>
-                    {teams.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="font-bold text-zinc-300 block mb-1">Jam Tanding</label>
+                <label className="font-bold text-zinc-300 block mb-1">Jam Booking Mulai</label>
                 <input
                   type="time"
-                  required
-                  value={manualStartTime}
-                  onChange={(e) => setManualStartTime(e.target.value)}
+                  value={bookingStartTime}
+                  onChange={(e) => setBookingStartTime(e.target.value)}
                   className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none font-mono"
                 />
               </div>
 
               <div>
-                <label className="font-bold text-zinc-300 block mb-1">Venue</label>
+                <label className="font-bold text-zinc-300 block mb-1">Jam Booking Selesai</label>
+                <input
+                  type="time"
+                  value={bookingEndTime}
+                  onChange={(e) => setBookingEndTime(e.target.value)}
+                  className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none font-mono"
+                />
+              </div>
+            </div>
+
+            <button
+              onClick={handleGenerateAutoFixtures}
+              disabled={isGenerating || teams.length < 2}
+              className="w-full bg-kolbak-yellow hover:bg-kolbak-yellowHover text-black font-extrabold py-3 rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-4 h-4 ${isGenerating ? 'animate-spin' : ''}`} />
+              <span>GENERATE ROUND-ROBIN FIXTURE ({teams.length} TIM)</span>
+            </button>
+          </div>
+        </div>
+
+        {/* OPTION B: MANUAL MATCH CREATION */}
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4 shadow-lg">
+          <div className="border-b border-zinc-800 pb-3">
+            <span className="bg-zinc-800 text-zinc-300 font-extrabold text-[10px] px-2 py-0.5 rounded uppercase">
+              Opsi B (Manual)
+            </span>
+            <h2 className="text-base font-black text-white flex items-center gap-2 mt-1">
+              <Plus className="w-4 h-4 text-kolbak-yellow" />
+              <span>TAMBAH PERTANDINGAN MANUAL</span>
+            </h2>
+          </div>
+
+          {manualMessage && (
+            <p className={`text-xs p-3 rounded-xl font-semibold ${manualMessage.includes('berhasil') ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-rose-950 text-rose-300 border border-rose-800'}`}>
+              {manualMessage}
+            </p>
+          )}
+
+          <form onSubmit={handleCreateManualMatch} className="space-y-4 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="font-bold text-zinc-300 block mb-1">Tim A (Home)</label>
                 <select
-                  value={manualVenueId}
-                  onChange={(e) => setManualVenueId(e.target.value)}
-                  className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
+                  value={manualHomeTeamId}
+                  onChange={(e) => setManualHomeTeamId(e.target.value)}
+                  className="bg-black border border-zinc-700 text-white font-bold rounded-xl p-2.5 w-full focus:outline-none"
                 >
-                  {venues.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name}
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
                     </option>
                   ))}
                 </select>
               </div>
 
-              <button
-                type="submit"
-                className="w-full bg-zinc-800 hover:bg-zinc-700 text-white font-extrabold py-3 rounded-xl border border-zinc-700 transition-all"
-              >
-                TAMBAH FIXTURE MANUAL
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
+              <div>
+                <label className="font-bold text-zinc-300 block mb-1">Tim B (Away)</label>
+                <select
+                  value={manualAwayTeamId}
+                  onChange={(e) => setManualAwayTeamId(e.target.value)}
+                  className="bg-black border border-zinc-700 text-white font-bold rounded-xl p-2.5 w-full focus:outline-none"
+                >
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
 
-      {/* Generated Matches List */}
+            <div>
+              <label className="font-bold text-zinc-300 block mb-1">Pilih Venue / Lapangan</label>
+              <select
+                value={manualVenueId}
+                onChange={(e) => setManualVenueId(e.target.value)}
+                className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
+              >
+                {venues.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="font-bold text-zinc-300 block mb-1">Jam Kickoff</label>
+              <input
+                type="time"
+                value={manualTime}
+                onChange={(e) => setManualTime(e.target.value)}
+                className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none font-mono"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={teams.length < 2}
+              className="w-full bg-zinc-800 hover:bg-zinc-700 text-white font-extrabold py-3 rounded-xl transition-all shadow disabled:opacity-50"
+            >
+              SIMPAN PERTANDINGAN MANUAL
+            </button>
+          </form>
+        </div>
+      </div>
+
+      {/* MATCHES LIST FOR SELECTED GAMEWEEK */}
       <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4 shadow-lg">
-        <h2 className="text-base font-extrabold text-white">DAFTAR PERTANDINGAN DIBUAT</h2>
+        <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+          <div>
+            <h2 className="text-base font-black text-white">
+              DAFTAR PERTANDINGAN ({currentGameweekObj ? currentGameweekObj.name : 'Gameweek'})
+            </h2>
+            <span className="text-xs text-zinc-400 font-mono">
+              Total {matches.length} Pertandingan Terjadwal
+            </span>
+          </div>
+
+          {matches.length > 0 && (
+            <button
+              onClick={handleCleanMatches}
+              className="text-xs bg-rose-950/80 hover:bg-rose-900 border border-rose-800 text-rose-300 font-bold px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition-all"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Bersihkan Laga Gameweek Ini</span>
+            </button>
+          )}
+        </div>
 
         {matches.length === 0 ? (
-          <p className="text-zinc-500 text-xs text-center py-4">Belum ada pertandingan pada Gameweek ini.</p>
+          <p className="text-xs text-zinc-500 py-6 text-center">
+            Belum ada jadwal pertandingan pada Gameweek ini.
+          </p>
         ) : (
-          <div className="divide-y divide-zinc-800">
-            {matches.map((m) => (
-              <div key={m.id} className="py-3 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-3">
-                  <div className="flex items-center gap-2 font-bold text-white">
-                    <span style={{ color: m.homeTeam.color }}>{m.homeTeam.name}</span>
-                    <span className="text-zinc-500 font-mono">VS</span>
-                    <span style={{ color: m.awayTeam.color }}>{m.awayTeam.name}</span>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {matches.map((m, idx) => (
+              <div key={m.id} className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-3 shadow-sm">
+                <div className="flex items-center justify-between text-xs border-b border-zinc-800/80 pb-2">
+                  <span className="font-extrabold text-kolbak-yellow">MATCH #{idx + 1}</span>
+                  <span className="font-mono text-zinc-400">
+                    ⏰ {new Date(m.scheduledAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between text-sm py-1">
+                  <div className="flex items-center gap-2">
+                    <span className="w-3 h-3 rounded-full" style={{ backgroundColor: m.homeTeam?.color }} />
+                    <span className="font-extrabold text-white">{m.homeTeam?.name}</span>
+                  </div>
+
+                  <span className="font-black text-zinc-500 text-xs px-2">VS</span>
+
+                  <div className="flex items-center gap-2">
+                    <span className="font-extrabold text-white">{m.awayTeam?.name}</span>
+                    <span className="w-3 h-3 rounded-full" style={{ backgroundColor: m.awayTeam?.color }} />
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <span className="text-zinc-400 font-mono">
-                    ⏰ {new Date(m.scheduledAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
-                  </span>
-                  <span className="bg-zinc-800 text-kolbak-yellow font-extrabold px-2.5 py-1 rounded-full">
-                    {m.status}
-                  </span>
+                <div className="text-[11px] text-zinc-500 flex items-center gap-1 border-t border-zinc-800/50 pt-2">
+                  <MapPin className="w-3 h-3 text-zinc-400 shrink-0" />
+                  <span>{m.venue?.name || 'Venue Lapangan'}</span>
                 </div>
               </div>
             ))}

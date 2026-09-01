@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Users, Plus, ShieldAlert, CheckCircle, Trophy, Calendar, AlertCircle, UserPlus, Shield } from 'lucide-react';
+import { Users, Plus, ShieldAlert, CheckCircle, AlertCircle, UserPlus, X } from 'lucide-react';
 
 export default function AdminPlayersPage() {
   const [seasons, setSeasons] = useState<any[]>([]);
@@ -14,14 +14,11 @@ export default function AdminPlayersPage() {
   const [teams, setTeams] = useState<any[]>([]);
   const [allRegisteredPlayers, setAllRegisteredPlayers] = useState<any[]>([]);
 
-  // Form State
+  // Form State (Simplified: Only Nama Pemain)
   const [targetTeamId, setTargetTeamId] = useState('');
   const [addMode, setAddMode] = useState<'NEW' | 'EXISTING'>('NEW');
   const [selectedExistingPlayerId, setSelectedExistingPlayerId] = useState('');
   const [newPlayerName, setNewPlayerName] = useState('');
-  const [newPlayerNickname, setNewPlayerNickname] = useState('');
-  const [newJerseyNumber, setNewJerseyNumber] = useState('');
-  const [newPosition, setNewPosition] = useState('MIDFIELDER');
 
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -120,9 +117,6 @@ export default function AdminPlayersPage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             name: newPlayerName.trim(),
-            nickname: newPlayerNickname.trim() || newPlayerName.trim().split(' ')[0],
-            jerseyNumber: newJerseyNumber ? Number(newJerseyNumber) : null,
-            position: newPosition,
             teamId: targetTeamId,
           }),
         });
@@ -131,15 +125,13 @@ export default function AdminPlayersPage() {
         if (res.ok) {
           setMessage(`Pemain ${newPlayerName} berhasil didaftarkan dan dimasukkan ke dalam tim!`);
           setNewPlayerName('');
-          setNewPlayerNickname('');
-          setNewJerseyNumber('');
           refreshData();
         } else {
           setError(data.error || 'Gagal menambahkan pemain.');
         }
       } else {
         if (!selectedExistingPlayerId) {
-          setError('Silakan pilih pemain terdaftar dari daftar.');
+          setError('Silakan pilih pemain terdaftar dari database.');
           return;
         }
 
@@ -160,6 +152,25 @@ export default function AdminPlayersPage() {
         } else {
           setError(data.error || 'Gagal menambahkan pemain ke tim.');
         }
+      }
+    } catch (err) {
+      setError('Terjadi kesalahan jaringan.');
+    }
+  };
+
+  const handleRemovePlayerFromTeam = async (membershipId: string, playerName: string) => {
+    if (!confirm(`Hapus pemain "${playerName}" dari tim ini?`)) return;
+
+    try {
+      const res = await fetch(`/api/players?membershipId=${membershipId}`, {
+        method: 'DELETE',
+      });
+
+      if (res.ok) {
+        setMessage(`Pemain ${playerName} berhasil dihapus dari tim.`);
+        refreshData();
+      } else {
+        setError('Gagal menghapus pemain.');
       }
     } catch (err) {
       setError('Terjadi kesalahan jaringan.');
@@ -222,7 +233,7 @@ export default function AdminPlayersPage() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* INPUT PLAYER FORM */}
+        {/* INPUT PLAYER FORM (SIMPLIFIED) */}
         <div
           className={`bg-zinc-900 border rounded-2xl p-6 space-y-4 shadow-lg h-fit transition-all ${
             !isUnlocked ? 'opacity-50 pointer-events-none border-zinc-800' : 'border-zinc-800'
@@ -283,57 +294,17 @@ export default function AdminPlayersPage() {
             </div>
 
             {addMode === 'NEW' ? (
-              <>
-                <div>
-                  <label className="font-bold text-zinc-300 block mb-1">Nama Lengkap Pemain</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Contoh: Budi Santoso"
-                    value={newPlayerName}
-                    onChange={(e) => setNewPlayerName(e.target.value)}
-                    className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none focus:border-kolbak-yellow"
-                  />
-                </div>
-
-                <div>
-                  <label className="font-bold text-zinc-300 block mb-1">Panggilan / Nickname (Opsional)</label>
-                  <input
-                    type="text"
-                    placeholder="Contoh: Budi"
-                    value={newPlayerNickname}
-                    onChange={(e) => setNewPlayerNickname(e.target.value)}
-                    className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="font-bold text-zinc-300 block mb-1">No. Punggung</label>
-                    <input
-                      type="number"
-                      placeholder="10"
-                      value={newJerseyNumber}
-                      onChange={(e) => setNewJerseyNumber(e.target.value)}
-                      className="bg-black border border-zinc-700 text-white font-mono rounded-xl p-2.5 w-full focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="font-bold text-zinc-300 block mb-1">Posisi</label>
-                    <select
-                      value={newPosition}
-                      onChange={(e) => setNewPosition(e.target.value)}
-                      className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
-                    >
-                      <option value="GOALKEEPER">Kiper (GK)</option>
-                      <option value="DEFENDER">Bek (DF)</option>
-                      <option value="MIDFIELDER">Gelandang (MF)</option>
-                      <option value="FORWARD">Penyerang (FW)</option>
-                    </select>
-                  </div>
-                </div>
-              </>
+              <div>
+                <label className="font-bold text-zinc-300 block mb-1">Nama Pemain</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Contoh: Budi Santoso"
+                  value={newPlayerName}
+                  onChange={(e) => setNewPlayerName(e.target.value)}
+                  className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none focus:border-kolbak-yellow"
+                />
+              </div>
             ) : (
               <div>
                 <label className="font-bold text-zinc-300 block mb-1">Pilih Pemain Terdaftar Di Database</label>
@@ -345,7 +316,7 @@ export default function AdminPlayersPage() {
                   <option value="">-- Pilih Pemain --</option>
                   {allRegisteredPlayers.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} ({p.position || 'PLAYER'})
+                      {p.name}
                     </option>
                   ))}
                 </select>
@@ -362,7 +333,7 @@ export default function AdminPlayersPage() {
           </form>
         </div>
 
-        {/* ACTIVE GAMEWEEK TEAMS ROSTER LIST (EXACT 4 TEAMS SIDE-BY-SIDE) */}
+        {/* ACTIVE GAMEWEEK TEAMS ROSTER LIST WITH DELETE (X) BUTTON */}
         <div className="lg:col-span-2 space-y-4">
           <h2 className="text-base font-extrabold text-white">
             ROSTER PEMAIN DARI {teams.length} TIM GAMEWEEK AKTIF ({activeGameweek ? activeGameweek.name : 'None'})
@@ -420,19 +391,17 @@ export default function AdminPlayersPage() {
                         {members.map((m: any) => (
                           <div
                             key={m.id}
-                            className="bg-zinc-950 p-2 rounded-xl border border-zinc-800 flex items-center justify-between text-xs"
+                            className="bg-zinc-950 p-2.5 rounded-xl border border-zinc-800 flex items-center justify-between text-xs"
                           >
-                            <div className="flex items-center gap-2">
-                              <span className="w-6 h-6 rounded-full bg-zinc-800 text-kolbak-yellow font-mono text-[10px] font-extrabold flex items-center justify-center">
-                                #{m.player?.jerseyNumber || '-'}
-                              </span>
-                              <div>
-                                <span className="font-bold text-white text-xs block">{m.player?.name}</span>
-                                <span className="text-[10px] text-zinc-500 uppercase block font-mono">
-                                  {m.player?.position || 'MIDFIELDER'}
-                                </span>
-                              </div>
-                            </div>
+                            <span className="font-bold text-white text-xs">{m.player?.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemovePlayerFromTeam(m.id, m.player?.name || 'Pemain')}
+                              className="p-1 text-zinc-500 hover:text-rose-400 hover:bg-rose-950/50 rounded-lg transition-colors"
+                              title="Hapus Pemain Dari Tim Ini"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
                           </div>
                         ))}
                       </div>
