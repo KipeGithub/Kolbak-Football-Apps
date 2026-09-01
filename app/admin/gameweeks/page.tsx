@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Calendar, Plus, MapPin, Edit2, X, Search, Navigation, AlertTriangle, ShieldAlert, CheckCircle } from 'lucide-react';
+import { Calendar, Plus, MapPin, Edit2, X, Search, Navigation, AlertTriangle, ShieldAlert, CheckCircle, Layers } from 'lucide-react';
 
 export default function AdminGameweeksPage() {
   const [seasons, setSeasons] = useState<any[]>([]);
@@ -21,12 +21,13 @@ export default function AdminGameweeksPage() {
   const [gwError, setGwError] = useState('');
   const [message, setMessage] = useState('');
 
-  // Form Venue (Alamat Removed, Map Picker added, Google Maps URL READ-ONLY)
+  // Form Venue (Visual Map Picker, Satellite Toggle, Google Maps URL READ-ONLY)
   const [venueName, setVenueName] = useState('');
   const [lat, setLat] = useState<number>(-6.9745);
   const [lng, setLng] = useState<number>(107.6322);
   const [googleMapsUrl, setGoogleMapsUrl] = useState(`https://maps.google.com/?q=-6.9745,107.6322`);
   const [mapSearch, setMapSearch] = useState('');
+  const [mapType, setMapType] = useState<'roadmap' | 'satellite'>('roadmap');
   const [venueMessage, setVenueMessage] = useState('');
 
   useEffect(() => {
@@ -177,7 +178,7 @@ export default function AdminGameweeksPage() {
             <span>GAMEWEEK & VENUE</span>
           </h1>
           <p className="text-zinc-400 text-xs mt-1">
-            Akar: Season &rarr; Batang Besar: Gameweek. Kelola pekan pertandingan dan venue lokasi mini soccer.
+            Kelola pekan pertandingan dan venue lokasi mini soccer dengan Visual Satellite Map.
           </p>
         </div>
 
@@ -198,20 +199,23 @@ export default function AdminGameweeksPage() {
         </div>
       </div>
 
-      {/* Season Root Active Alert Banner */}
+      {/* Active Season Alert Banner */}
       {activeSeason ? (
         <div className="bg-zinc-900 border border-emerald-500/40 p-4 rounded-2xl flex items-center gap-3 shadow-md">
           <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" />
           <div className="text-xs text-zinc-300">
-            <span>Input Gameweek ini secara otomatis akan dimasukkan ke </span>
+            <span>Menambahkan Gameweek untuk </span>
             <strong className="text-white font-black text-sm">Season Aktif: {activeSeason.name}</strong>
+            <span className="text-zinc-400 block font-mono text-[11px] mt-0.5">
+              Rentang Tanggal Season: {new Date(activeSeason.startDate).toLocaleDateString('id-ID')} s/d {new Date(activeSeason.endDate).toLocaleDateString('id-ID')}
+            </span>
           </div>
         </div>
       ) : (
         <div className="bg-rose-950/80 border border-rose-800 p-4 rounded-2xl flex items-center gap-3 shadow-md">
           <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0" />
           <div className="text-xs text-rose-200">
-            <strong className="font-extrabold block text-sm">AKAR (SEASON) BELUM AKTIF!</strong>
+            <strong className="font-extrabold block text-sm">SEASON AKTIF BELUM TERSEDIA!</strong>
             <span>Tidak ada Season yang berstatus AKTIF saat ini. Harap aktifkan Season di menu </span>
             <a href="/admin/seasons" className="underline font-bold text-white">
               Manajemen Season
@@ -273,7 +277,7 @@ export default function AdminGameweeksPage() {
                   className="bg-black border border-zinc-700 text-white rounded-xl p-2.5 w-full focus:outline-none"
                 />
                 <span className="text-[10px] text-zinc-500 block mt-1">
-                  Satu tanggal pertandingan hanya dapat digunakan untuk 1 Gameweek.
+                  Harus berada di antara Tanggal Mulai dan Tanggal Selesai Season yang aktif.
                 </span>
               </div>
 
@@ -319,7 +323,7 @@ export default function AdminGameweeksPage() {
             </form>
           </div>
 
-          {/* Gameweek List (Filtered to active season by default) */}
+          {/* Gameweek List */}
           <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-3 shadow-lg">
             <h3 className="font-extrabold text-white text-sm">
               DAFTAR GAMEWEEK ({seasons.find((s) => s.id === selectedSeasonId)?.name || 'Season'})
@@ -364,7 +368,7 @@ export default function AdminGameweeksPage() {
           </div>
         </div>
 
-        {/* VENUE SECTION (Interactive OpenStreetMap/Google Maps UI with READ-ONLY URL) */}
+        {/* VENUE SECTION WITH SATELLITE MAP TILE PREVIEW & READ-ONLY URL */}
         <div className="space-y-6">
           <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4 shadow-lg">
             <h2 className="text-base font-extrabold text-white flex items-center gap-2">
@@ -387,9 +391,32 @@ export default function AdminGameweeksPage() {
                 />
               </div>
 
-              {/* Interactive Search Location */}
+              {/* Search Location & Satellite Toggle */}
               <div className="space-y-3 bg-zinc-950 p-3.5 rounded-xl border border-zinc-800">
-                <label className="font-bold text-zinc-300 block">Cari Tempat Di Peta Interaktif</label>
+                <div className="flex items-center justify-between">
+                  <label className="font-bold text-zinc-300 block">Cari Tempat Di Peta</label>
+                  <div className="flex items-center gap-1 bg-black p-0.5 rounded-lg border border-zinc-800 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => setMapType('roadmap')}
+                      className={`px-2 py-0.5 rounded font-bold transition-all ${
+                        mapType === 'roadmap' ? 'bg-kolbak-yellow text-black' : 'text-zinc-400'
+                      }`}
+                    >
+                      MAPS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMapType('satellite')}
+                      className={`px-2 py-0.5 rounded font-bold transition-all ${
+                        mapType === 'satellite' ? 'bg-kolbak-yellow text-black' : 'text-zinc-400'
+                      }`}
+                    >
+                      SATELIT
+                    </button>
+                  </div>
+                </div>
+
                 <div className="flex gap-2">
                   <input
                     type="text"
@@ -408,10 +435,22 @@ export default function AdminGameweeksPage() {
                   </button>
                 </div>
 
-                {/* Map Coordinates Preview */}
+                {/* VISUAL MAP EMBEDDED PREVIEW */}
+                <div className="relative w-full h-48 rounded-xl overflow-hidden border border-zinc-800 shadow-inner">
+                  <iframe
+                    title="Interactive Venue Map Preview"
+                    width="100%"
+                    height="100%"
+                    frameBorder="0"
+                    scrolling="no"
+                    src={`https://maps.google.com/maps?q=${lat},${lng}&t=${mapType === 'satellite' ? 'k' : 'm'}&z=15&ie=UTF8&iwloc=&output=embed`}
+                    className="w-full h-full rounded-xl"
+                  />
+                </div>
+
                 <div className="grid grid-cols-2 gap-2 font-mono text-[11px] text-zinc-400 bg-black p-2 rounded-lg border border-zinc-800">
-                  <div>Latitude: <span className="text-white font-bold">{lat}</span></div>
-                  <div>Longitude: <span className="text-white font-bold">{lng}</span></div>
+                  <div>Lat: <span className="text-white font-bold">{lat}</span></div>
+                  <div>Lng: <span className="text-white font-bold">{lng}</span></div>
                 </div>
               </div>
 

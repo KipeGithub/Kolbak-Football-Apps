@@ -24,6 +24,29 @@ export async function GET(req: NextRequest) {
     const where: any = {};
     if (seasonId) where.seasonId = seasonId;
 
+    const todayStr = new Date().toISOString().split('T')[0];
+
+    // Refresh statuses dynamically based on date
+    const allGw = await prisma.gameweek.findMany({ where });
+
+    for (const gw of allGw) {
+      const gwDateStr = new Date(gw.date).toISOString().split('T')[0];
+      let newStatus = gw.status;
+
+      if (gwDateStr < todayStr && gw.status !== 'COMPLETED') {
+        newStatus = 'COMPLETED';
+      } else if (gwDateStr === todayStr && gw.status !== 'ACTIVE') {
+        newStatus = 'ACTIVE';
+      }
+
+      if (newStatus !== gw.status) {
+        await prisma.gameweek.update({
+          where: { id: gw.id },
+          data: { status: newStatus },
+        });
+      }
+    }
+
     const gameweeks = await prisma.gameweek.findMany({
       where,
       orderBy: { date: 'asc' },
@@ -62,7 +85,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Season Aktif tidak ditemukan.' }, { status: 400 });
     }
 
-    const inputDate = new Date(date);
+    const gwDate = new Date(date);
+    const seasonStart = new Date(season.startDate);
+    const seasonEnd = new Date(season.endDate);
+
+    // Validate Gameweek date is within Season date range
+    if (gwDate < seasonStart || gwDate > seasonEnd) {
+      const startStr = seasonStart.toLocaleDateString('id-ID');
+      const endStr = seasonEnd.toLocaleDateString('id-ID');
+      return NextResponse.json(
+        { error: `Tanggal Gameweek harus berada di antara Tanggal Mulai (${startStr}) dan Tanggal Selesai (${endStr}) Season yang aktif.` },
+        { status: 400 }
+      );
+    }
+
     const startOfDay = new Date(new Date(date).setHours(0, 0, 0, 0));
     const endOfDay = new Date(new Date(date).setHours(23, 59, 59, 999));
 
@@ -81,12 +117,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Gameweek pada tanggal ini sudah pernah didaftarkan.' }, { status: 400 });
     }
 
-    // Auto calculate week number
+    const todayStr = new Date().toISOString().split('T')[0];
+    const inputDateStr = gwDate.toISOString().split('T')[0];
+
+    let calculatedStatus = status || 'UPCOMING';
+    if (inputDateStr < todayStr) {
+      calculatedStatus = 'COMPLETED';
+    } else if (inputDateStr === todayStr) {
+      calculatedStatus = 'ACTIVE';
+    }
+
     const count = await prisma.gameweek.count({ where: { seasonId } });
     const number = count + 1;
 
-    // Only 1 ACTIVE gameweek allowed
-    if (status === 'ACTIVE') {
+    // Only 1 ACTIVE gameweek allowed per season
+    if (calculatedStatus === 'ACTIVE') {
       await prisma.gameweek.updateMany({
         where: { seasonId, status: 'ACTIVE' },
         data: { status: 'COMPLETED' },
@@ -98,13 +143,13 @@ export async function POST(req: NextRequest) {
         seasonId,
         name,
         number,
-        date: new Date(date),
+        date: gwDate,
         description,
-        status: status || 'UPCOMING',
+        status: calculatedStatus,
       },
     });
 
-    // Auto-generate teams if totalTeams is provided and no teams exist yet for this season
+    // Auto-generate teams if totalTeams is provided
     if (totalTeams && Number(totalTeams) > 0) {
       const numTeams = Number(totalTeams);
       const existingTeamsCount = await prisma.team.count({ where: { seasonId } });
@@ -138,7 +183,7 @@ export async function POST(req: NextRequest) {
       action: 'CREATE',
       entity: 'Gameweek',
       entityId: newGameweek.id,
-      description: `Membuat Gameweek baru: ${newGameweek.name} dengan ${totalTeams || 0} pembagian tim`,
+      description: `Membuat Gameweek baru: ${newGameweek.name} pada tanggal ${date}`,
     });
 
     return NextResponse.json(newGameweek, { status: 201 });
@@ -161,7 +206,23 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: 'ID dan Nama Gameweek wajib diisi.' }, { status: 400 });
     }
 
-    if (date) {
+    if (date && seasonId) {
+      const season = await prisma.season.findUnique({ where: { id: seasonId } });
+      if (season) {
+        const gwDate = new Date(date);
+        const seasonStart = new Date(season.startDate);
+        const seasonEnd = new Date(season.endDate);
+
+        if (gwDate < seasonStart || gwDate > seasonEnd) {
+          const startStr = seasonStart.toLocaleDateString('id-ID');
+          const endStr = seasonEnd.toLocaleDateString('id-ID');
+          return NextResponse.json(
+            { error: `Tanggal Gameweek harus berada di antara Tanggal Mulai (${startStr}) dan Tanggal Selesai (${endStr}) Season yang aktif.` },
+            { status: 400 }
+          );
+        }
+      }
+
       const startOfDay = new Date(new Date(date).setHours(0, 0, 0, 0));
       const endOfDay = new Date(new Date(date).setHours(23, 59, 59, 999));
 

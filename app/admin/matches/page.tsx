@@ -5,12 +5,12 @@ import { Layers, Zap, Plus, Clock, Info, ShieldAlert, CheckCircle } from 'lucide
 
 export default function AdminMatchesPage() {
   const [seasons, setSeasons] = useState<any[]>([]);
-  const [activeSeasonObj, setActiveSeasonObj] = useState<any>(null);
   const [selectedSeasonId, setSelectedSeasonId] = useState('');
+  const [activeSeasonObj, setActiveSeasonObj] = useState<any>(null);
 
   const [gameweeks, setGameweeks] = useState<any[]>([]);
-  const [activeGameweekObj, setActiveGameweekObj] = useState<any>(null);
   const [selectedGameweekId, setSelectedGameweekId] = useState('');
+  const [activeGameweekObj, setActiveGameweekObj] = useState<any>(null);
 
   const [venues, setVenues] = useState<any[]>([]);
   const [teams, setTeams] = useState<any[]>([]);
@@ -40,6 +40,7 @@ export default function AdminMatchesPage() {
           setActiveSeasonObj(active);
           setSelectedSeasonId(active.id);
         } else if (data.length > 0) {
+          // Priority 2 Fallback: latest created season
           setSelectedSeasonId(data[0].id);
         }
       });
@@ -67,6 +68,7 @@ export default function AdminMatchesPage() {
           setActiveGameweekObj(activeGw);
           setSelectedGameweekId(activeGw.id);
         } else if (data.length > 0) {
+          // Priority 2 Fallback: latest gameweek
           setSelectedGameweekId(data[0].id);
         }
       });
@@ -94,6 +96,8 @@ export default function AdminMatchesPage() {
 
   const isCurrentSelectionActive =
     currentSeasonObj?.status === 'ACTIVE' && currentGameweekObj?.status === 'ACTIVE';
+
+  const hasAnyActiveStatus = !!activeSeasonObj && !!activeGameweekObj;
 
   const handleGenerateAutoFixtures = async () => {
     setAutoMessage('');
@@ -167,10 +171,10 @@ export default function AdminMatchesPage() {
         <div>
           <h1 className="text-2xl font-black text-white flex items-center gap-2">
             <Layers className="w-6 h-6 text-kolbak-yellow" />
-            <span>MANAJEMEN JADWAL PERTANDINGAN (DAUN)</span>
+            <span>MANAJEMEN JADWAL PERTANDINGAN</span>
           </h1>
           <p className="text-zinc-400 text-xs mt-1">
-            Hierarki: Season (Akar) &rarr; Gameweek (Batang Besar) &rarr; Team/Roster (Batang Kecil) &rarr; Match Schedule (Daun).
+            Generate jadwal pertandingan otomatis atau buat pertandingan secara manual.
           </p>
         </div>
 
@@ -207,8 +211,8 @@ export default function AdminMatchesPage() {
         </div>
       </div>
 
-      {/* Lock Banner / Info Banner */}
-      {isCurrentSelectionActive ? (
+      {/* Lock Banner / Info Banner / Danger Banner */}
+      {hasAnyActiveStatus && isCurrentSelectionActive ? (
         <div className="bg-zinc-900 border border-emerald-500/40 p-4 rounded-2xl flex items-center gap-3 shadow-md">
           <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" />
           <div className="text-xs text-zinc-300">
@@ -218,11 +222,13 @@ export default function AdminMatchesPage() {
           </div>
         </div>
       ) : (
-        <div className="bg-rose-950/80 border border-rose-800 p-4 rounded-2xl flex items-center gap-3 shadow-md">
-          <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0" />
+        <div className="bg-rose-950/90 border-2 border-rose-700 p-4 rounded-2xl flex items-center gap-3 shadow-xl">
+          <ShieldAlert className="w-6 h-6 text-rose-400 shrink-0 animate-pulse" />
           <div className="text-xs text-rose-200">
-            <strong className="font-extrabold block text-sm">DAUN (JADWAL PERTANDINGAN) TERKUNCI!</strong>
-            <span>Generasi jadwal hanya dapat dioperasikan pada Season & Gameweek yang sedang AKTIF. Saat ini Anda sedang dalam mode Read-Only.</span>
+            <strong className="font-black text-sm block mb-0.5">PERHATIAN: BELUM ADA SEASON / GAMEWEEK AKTIF</strong>
+            <span>
+              Saat ini belum ada Season atau Gameweek yang berstatus AKTIF. Menunggu Administrator mengaktifkan Season/Gameweek di menu Season atau Gameweek.
+            </span>
           </div>
         </div>
       )}

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Users, Plus, Shield, ShieldAlert, CheckCircle, Trophy, Calendar, AlertCircle } from 'lucide-react';
+import { Users, Plus, ShieldAlert, CheckCircle, Trophy, Calendar, AlertCircle } from 'lucide-react';
 
 export default function AdminPlayersPage() {
   const [seasons, setSeasons] = useState<any[]>([]);
@@ -88,7 +88,7 @@ export default function AdminPlayersPage() {
     setError('');
 
     if (!activeSeason || !activeGameweek) {
-      setError('Halaman ini terkunci karena Akar (Season) atau Batang Besar (Gameweek) belum ada yang berstatus AKTIF.');
+      setError('Halaman ini terkunci karena Season atau Gameweek belum ada yang berstatus AKTIF.');
       return;
     }
 
@@ -163,10 +163,10 @@ export default function AdminPlayersPage() {
         <div>
           <h1 className="text-2xl font-black text-white flex items-center gap-2">
             <Users className="w-6 h-6 text-kolbak-yellow" />
-            <span>MANAJEMEN ROSTER PEMAIN (BATANG KECIL)</span>
+            <span>MANAJEMEN ROSTER PEMAIN PER GAMEWEEK</span>
           </h1>
           <p className="text-zinc-400 text-xs mt-1">
-            Akar: Season &rarr; Batang Besar: Gameweek &rarr; Batang Kecil: Team & Player. Roster diacak per Gameweek.
+            Daftarkan susunan pemain ke tiap tim untuk Gameweek berjalan. Roster diacak per Gameweek.
           </p>
         </div>
 
@@ -219,9 +219,9 @@ export default function AdminPlayersPage() {
         <div className="bg-rose-950/80 border border-rose-800 p-4 rounded-2xl flex items-center gap-3 shadow-md">
           <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0" />
           <div className="text-xs text-rose-200">
-            <strong className="font-extrabold block text-sm">BATANG KECIL TERKUNCI!</strong>
+            <strong className="font-extrabold block text-sm">ROSTER PEMAIN TERKUNCI!</strong>
             <span>Halaman input pemain terkunci karena </span>
-            {!activeSeason ? <strong>Akar (Season Aktif)</strong> : <strong>Batang Besar (Gameweek Aktif)</strong>}
+            {!activeSeason ? <strong>Season Aktif</strong> : <strong>Gameweek Aktif</strong>}
             <span> belum tersedia. Harap aktifkan Season dan Gameweek terlebih dahulu.</span>
           </div>
         </div>

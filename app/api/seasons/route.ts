@@ -5,6 +5,17 @@ import { logAuditAction } from '@/lib/audit/logger';
 
 export async function GET() {
   try {
+    const today = new Date();
+
+    // Auto-update seasons whose endDate has passed
+    await prisma.season.updateMany({
+      where: {
+        endDate: { lt: today },
+        status: 'ACTIVE',
+      },
+      data: { status: 'ARCHIVED' },
+    });
+
     const seasons = await prisma.season.findMany({
       orderBy: { createdAt: 'desc' },
       include: {
@@ -31,8 +42,24 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Nama, Tanggal Mulai, dan Tanggal Selesai wajib diisi.' }, { status: 400 });
     }
 
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+
+    if (start > end) {
+      return NextResponse.json({ error: 'Tanggal Mulai tidak boleh melebih Tanggal Selesai.' }, { status: 400 });
+    }
+
+    const today = new Date();
+    let initialStatus = status || 'DRAFT';
+
+    if (today > end) {
+      initialStatus = 'ARCHIVED';
+    } else if (today >= start && today <= end) {
+      initialStatus = 'ACTIVE';
+    }
+
     // Only 1 ACTIVE season allowed
-    if (status === 'ACTIVE') {
+    if (initialStatus === 'ACTIVE') {
       await prisma.season.updateMany({
         where: { status: 'ACTIVE' },
         data: { status: 'ARCHIVED' },
@@ -43,9 +70,9 @@ export async function POST(req: NextRequest) {
       data: {
         name,
         description,
-        startDate: new Date(startDate),
-        endDate: new Date(endDate),
-        status: status || 'DRAFT',
+        startDate: start,
+        endDate: end,
+        status: initialStatus,
       },
     });
 
@@ -76,6 +103,13 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: 'ID dan Nama Season wajib diisi.' }, { status: 400 });
     }
 
+    const start = startDate ? new Date(startDate) : undefined;
+    const end = endDate ? new Date(endDate) : undefined;
+
+    if (start && end && start > end) {
+      return NextResponse.json({ error: 'Tanggal Mulai tidak boleh melebih Tanggal Selesai.' }, { status: 400 });
+    }
+
     // Only 1 ACTIVE season allowed
     if (status === 'ACTIVE') {
       await prisma.season.updateMany({
@@ -89,8 +123,8 @@ export async function PUT(req: NextRequest) {
       data: {
         name,
         description,
-        startDate: startDate ? new Date(startDate) : undefined,
-        endDate: endDate ? new Date(endDate) : undefined,
+        startDate: start,
+        endDate: end,
         status,
       },
     });
