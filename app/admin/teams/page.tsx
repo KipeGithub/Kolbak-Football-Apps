@@ -35,6 +35,16 @@ export default function AdminTeamsPage() {
       });
   }, []);
 
+  const fetchTeamsForGameweek = (seasonId: string, gwId?: string) => {
+    if (!seasonId) return;
+    const url = gwId
+      ? `/api/teams?seasonId=${seasonId}&gameweekId=${gwId}`
+      : `/api/teams?seasonId=${seasonId}`;
+    fetch(url)
+      .then((res) => res.json())
+      .then((data) => setTeams(data));
+  };
+
   useEffect(() => {
     if (!selectedSeasonId) return;
 
@@ -45,22 +55,13 @@ export default function AdminTeamsPage() {
         const activeGw = data.find((g: any) => g.status === 'ACTIVE');
         if (activeGw) {
           setActiveGameweek(activeGw);
+          fetchTeamsForGameweek(selectedSeasonId, activeGw.id);
         } else {
           setActiveGameweek(null);
+          setTeams([]);
         }
       });
-
-    fetch(`/api/teams?seasonId=${selectedSeasonId}`)
-      .then((res) => res.json())
-      .then((data) => setTeams(data));
   }, [selectedSeasonId]);
-
-  const fetchTeams = () => {
-    if (!selectedSeasonId) return;
-    fetch(`/api/teams?seasonId=${selectedSeasonId}`)
-      .then((res) => res.json())
-      .then((data) => setTeams(data));
-  };
 
   const handleEditClick = (team: any) => {
     setEditingTeam(team);
@@ -89,7 +90,7 @@ export default function AdminTeamsPage() {
     const isEdit = !!editingTeam;
     const url = '/api/teams';
     const method = isEdit ? 'PUT' : 'POST';
-    const body: any = { seasonId: selectedSeasonId, name, shortName, color };
+    const body: any = { seasonId: selectedSeasonId, gameweekId: activeGameweek.id, name, shortName, color };
     if (isEdit) body.id = editingTeam.id;
 
     try {
@@ -105,7 +106,7 @@ export default function AdminTeamsPage() {
       } else {
         setSuccess(isEdit ? 'Tim berhasil diperbarui!' : 'Tim baru berhasil didaftarkan!');
         handleCancelEdit();
-        fetchTeams();
+        fetchTeamsForGameweek(selectedSeasonId, activeGameweek.id);
       }
     } catch (err) {
       setError('Terjadi kesalahan jaringan.');
@@ -121,9 +122,9 @@ export default function AdminTeamsPage() {
         <div>
           <h1 className="text-2xl font-black text-white flex items-center gap-2">
             <Shield className="w-6 h-6 text-kolbak-yellow" />
-            <span>MANAJEMEN TIM</span>
+            <span>MANAJEMEN TIM (GAMEWEEK AKTIF)</span>
           </h1>
-          <p className="text-zinc-400 text-xs mt-1">Daftarkan tim peserta dan tentukan warna jersey identitas tim.</p>
+          <p className="text-zinc-400 text-xs mt-1">Daftarkan tim peserta dan tentukan warna jersey identitas tim untuk Gameweek Aktif.</p>
         </div>
 
         <div className="flex items-center gap-2 bg-zinc-900 px-3 py-1.5 rounded-xl border border-zinc-800 text-xs">
@@ -147,9 +148,12 @@ export default function AdminTeamsPage() {
         <div className="bg-zinc-900 border border-emerald-500/40 p-4 rounded-2xl flex items-center gap-3 shadow-md">
           <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" />
           <div className="text-xs text-zinc-300">
-            <span>Pembagian Tim ini dikhususkan untuk </span>
+            <span>Pembagian Tim ini dikhususkan & otomatis tersinkronisasi untuk </span>
             <strong className="text-white font-black">{activeSeason.name}</strong> &rarr;{' '}
-            <strong className="text-kolbak-yellow font-black">{activeGameweek.name}</strong>
+            <strong className="text-kolbak-yellow font-black">{activeGameweek.name} (AKTIF)</strong>
+            <span className="text-zinc-400 text-[11px] block mt-0.5 font-mono">
+              Total Pembagian Tim Aktif saat ini: {teams.length} Tim
+            </span>
           </div>
         </div>
       ) : (
@@ -239,15 +243,19 @@ export default function AdminTeamsPage() {
           </form>
         </div>
 
-        {/* Teams List (Without Pemain Terdaftar Badge) */}
+        {/* Teams List (Strictly for Active Gameweek) */}
         <div className="lg:col-span-2 bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-lg space-y-4">
-          <h2 className="text-base font-extrabold text-white">DAFTAR TIM TERDAFTAR</h2>
+          <h2 className="text-base font-extrabold text-white">
+            DAFTAR TIM GAMEWEEK AKTIF ({activeGameweek ? activeGameweek.name : 'None'})
+          </h2>
           {!isUnlocked ? (
             <p className="text-zinc-500 text-xs text-center py-6">
               Saat ini belum ada Season atau Gameweek yang berstatus AKTIF. Tampilan tim masih kosong.
             </p>
           ) : teams.length === 0 ? (
-            <p className="text-zinc-500 text-xs text-center py-6">Belum ada tim yang didaftarkan pada Season ini.</p>
+            <p className="text-zinc-500 text-xs text-center py-6">
+              Belum ada tim yang didaftarkan pada Gameweek Aktif ini.
+            </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {teams.map((t) => (

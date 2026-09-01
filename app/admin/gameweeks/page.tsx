@@ -174,7 +174,8 @@ export default function AdminGameweeksPage() {
     setName(g.name);
     setDate(new Date(g.date).toISOString().split('T')[0]);
     setStatus(g.status);
-    setTotalTeams(g.season?.teams?.length || 4);
+    const count = (g.teams && g.teams.length > 0) ? g.teams.length : (g.season?.teams?.length || 4);
+    setTotalTeams(count);
     setDescription(g.description || '');
   };
 
