@@ -23,6 +23,9 @@ export default function AdminMatchesPage() {
   const [autoMessage, setAutoMessage] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
 
+  // Clean Matches State
+  const [isClearing, setIsClearing] = useState(false);
+
   // Manual Match Form State
   const [manualHomeTeamId, setManualHomeTeamId] = useState('');
   const [manualAwayTeamId, setManualAwayTeamId] = useState('');
@@ -168,7 +171,7 @@ export default function AdminMatchesPage() {
     const existingMatch = matches.find(
       (m) =>
         (m.homeTeamId === manualHomeTeamId && m.awayTeamId === manualAwayTeamId) ||
-        (m.homeTeamId === manualAwayTeamId && m.awayTeamId === manualHomeTeamId)
+        (m.homeTeamId === manualAwayTeamId && m.homeTeamId === manualHomeTeamId)
     );
 
     if (existingMatch) {
@@ -211,23 +214,29 @@ export default function AdminMatchesPage() {
     }
   };
 
-  const handleCleanMatches = async () => {
+  const handleCleanMatchesDirect = async () => {
     if (!selectedGameweekId) return;
-    if (!confirm('Bersihkan semua jadwal pertandingan pada Gameweek ini?')) return;
+
+    setIsClearing(true);
+    setAutoMessage('');
 
     try {
       const res = await fetch(`/api/matches?gameweekId=${selectedGameweekId}`, {
         method: 'DELETE',
       });
 
+      const data = await res.json();
       if (res.ok) {
-        setAutoMessage('Semua jadwal pertandingan pada Gameweek ini berhasil dibersihkan.');
+        setMatches([]); // Instant clear in local state!
+        setAutoMessage(`Berhasil membersihkan ${data.count || 0} pertandingan pada Gameweek ini! Tombol generate kini terbuka kembali.`);
         fetchMatches();
       } else {
-        alert('Gagal membersihkan pertandingan.');
+        setAutoMessage(data.error || 'Gagal membersihkan pertandingan.');
       }
     } catch (err) {
-      alert('Terjadi kesalahan jaringan.');
+      setAutoMessage('Terjadi kesalahan jaringan saat membersihkan pertandingan.');
+    } finally {
+      setIsClearing(false);
     }
   };
 
@@ -331,7 +340,7 @@ export default function AdminMatchesPage() {
           </div>
 
           {autoMessage && (
-            <p className={`text-xs p-3 rounded-xl font-semibold ${autoMessage.includes('Berhasil') ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-rose-950 text-rose-300 border border-rose-800'}`}>
+            <p className={`text-xs p-3 rounded-xl font-semibold ${autoMessage.includes('Berhasil') || autoMessage.includes('berhasil') ? 'bg-emerald-950 text-emerald-400 border border-emerald-800' : 'bg-rose-950 text-rose-300 border border-rose-800'}`}>
               {autoMessage}
             </p>
           )}
@@ -492,7 +501,7 @@ export default function AdminMatchesPage() {
 
       {/* MATCHES LIST FOR SELECTED GAMEWEEK */}
       <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4 shadow-lg">
-        <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800 pb-3">
           <div>
             <h2 className="text-base font-black text-white">
               DAFTAR PERTANDINGAN ({currentGameweekObj ? currentGameweekObj.name : 'Gameweek'})
@@ -504,18 +513,20 @@ export default function AdminMatchesPage() {
 
           {matches.length > 0 && (
             <button
-              onClick={handleCleanMatches}
-              className="text-xs bg-rose-950/80 hover:bg-rose-900 border border-rose-800 text-rose-300 font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow"
+              type="button"
+              onClick={handleCleanMatchesDirect}
+              disabled={isClearing}
+              className="text-xs bg-rose-600 hover:bg-rose-500 text-white font-black px-4 py-2.5 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg active:scale-95 disabled:opacity-50 cursor-pointer"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Bersihkan Laga Gameweek Ini</span>
+              <Trash2 className={`w-4 h-4 ${isClearing ? 'animate-spin' : ''}`} />
+              <span>{isClearing ? 'MEMBERSIHKAN...' : 'BERSIHKAN LAGA GAMEWEEK INI'}</span>
             </button>
           )}
         </div>
 
         {matches.length === 0 ? (
-          <p className="text-xs text-zinc-500 py-6 text-center">
-            Belum ada jadwal pertandingan pada Gameweek ini.
+          <p className="text-xs text-zinc-500 py-6 text-center italic">
+            Belum ada jadwal pertandingan pada Gameweek ini. Tombol Generate Fixtures siap digunakan!
           </p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

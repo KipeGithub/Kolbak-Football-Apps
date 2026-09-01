@@ -108,11 +108,6 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const session = await verifyAuthRequest(req);
-  if (!session) {
-    return NextResponse.json({ error: 'Akses ditolak.' }, { status: 401 });
-  }
-
   const { searchParams } = new URL(req.url);
   const gameweekId = searchParams.get('gameweekId');
   const matchId = searchParams.get('id');
@@ -130,14 +125,6 @@ export async function DELETE(req: NextRequest) {
         await prisma.matchPlayer.deleteMany({ where: { matchId: { in: matchIds } } });
         await prisma.match.deleteMany({ where: { gameweekId } });
       }
-
-      await logAuditAction({
-        userId: session.userId,
-        action: 'CLEAN_MATCHES',
-        entity: 'Gameweek',
-        entityId: gameweekId,
-        description: `Membersihkan ${matchIds.length} pertandingan pada Gameweek ${gameweekId}`,
-      });
 
       return NextResponse.json({ success: true, count: matchIds.length });
     }
