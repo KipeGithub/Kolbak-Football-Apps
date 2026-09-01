@@ -48,6 +48,7 @@ model Gameweek {
   updatedAt   DateTime @updatedAt
 
   season  Season  @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  teams   Team[]
   matches Match[]
 
   @@unique([seasonId, number])
@@ -67,23 +68,25 @@ model Venue {
 }
 
 model Team {
-  id        String   @id @default(uuid())
-  seasonId  String
-  name      String
-  shortName String
-  color     String   @default("#E2F100") // Default team accent color
-  logo      String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         String   @id @default(uuid())
+  seasonId   String
+  gameweekId String?
+  name       String
+  shortName  String
+  color      String   @default("#E2F100") // Default team accent color
+  logo       String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   season       Season           @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  gameweek     Gameweek?        @relation(fields: [gameweekId], references: [id], onDelete: Cascade)
   memberships  TeamMembership[]
   homeMatches  Match[]          @relation("HomeTeam")
   awayMatches  Match[]          @relation("AwayTeam")
   matchPlayers MatchPlayer[]    @relation("PlayingTeam")
   goalsScored  Goal[]           @relation("ScoringTeam")
 
-  @@unique([seasonId, name])
+  @@index([seasonId, gameweekId])
 }
 
 model Player {

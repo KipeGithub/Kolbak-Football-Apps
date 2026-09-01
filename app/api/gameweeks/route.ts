@@ -16,11 +16,12 @@ const DEFAULT_TEAM_PRESETS = [
   { name: 'Team Abu', shortName: 'ABU', color: '#6B7280' },
 ];
 
-async function syncTeamsForSeason(seasonId: string, targetCount: number) {
-  if (!seasonId || targetCount <= 0) return;
+async function syncTeamsForGameweek(seasonId: string, gameweekId: string, targetCount: number) {
+  if (!seasonId || !gameweekId || targetCount <= 0) return;
 
+  // Query teams specifically belonging to this gameweek
   let currentTeams = await prisma.team.findMany({
-    where: { seasonId },
+    where: { seasonId, gameweekId },
     orderBy: { createdAt: 'asc' },
   });
 
@@ -51,6 +52,7 @@ async function syncTeamsForSeason(seasonId: string, targetCount: number) {
         const created = await prisma.team.create({
           data: {
             seasonId,
+            gameweekId,
             name: candidateName,
             shortName: candidateShort,
             color: preset.color,
@@ -75,11 +77,8 @@ export async function GET(req: NextRequest) {
       where,
       orderBy: { date: 'asc' },
       include: {
-        season: {
-          include: {
-            teams: true,
-          },
-        },
+        season: true,
+        teams: true,
         matches: {
           include: {
             homeTeam: true,
@@ -183,9 +182,9 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Synchronize teams count strictly to totalTeams
+    // Synchronize teams specifically for this Gameweek
     if (totalTeams && Number(totalTeams) > 0) {
-      await syncTeamsForSeason(seasonId, Number(totalTeams));
+      await syncTeamsForGameweek(seasonId, newGameweek.id, Number(totalTeams));
     }
 
     await logAuditAction({
@@ -259,9 +258,9 @@ export async function PUT(req: NextRequest) {
       }
     }
 
-    // Synchronize team count strictly if totalTeams is modified
+    // Synchronize team count strictly for THIS Gameweek only
     if (targetSeasonId && totalTeams && Number(totalTeams) > 0) {
-      await syncTeamsForSeason(targetSeasonId, Number(totalTeams));
+      await syncTeamsForGameweek(targetSeasonId, id, Number(totalTeams));
     }
 
     const nextStatus = status || currentGw.status;

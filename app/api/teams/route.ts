@@ -5,15 +5,29 @@ import { verifyAuthRequest } from '@/lib/auth/session';
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const seasonId = searchParams.get('seasonId');
+  const gameweekId = searchParams.get('gameweekId');
 
   try {
     const where: any = {};
     if (seasonId) where.seasonId = seasonId;
 
+    if (gameweekId) {
+      where.gameweekId = gameweekId;
+    } else if (seasonId) {
+      // Find active gameweek for season if gameweekId not explicitly provided
+      const activeGw = await prisma.gameweek.findFirst({
+        where: { seasonId, status: 'ACTIVE' },
+      });
+      if (activeGw) {
+        where.gameweekId = activeGw.id;
+      }
+    }
+
     const teams = await prisma.team.findMany({
       where,
-      orderBy: { name: 'asc' },
+      orderBy: { createdAt: 'asc' },
       include: {
+        gameweek: true,
         memberships: {
           include: {
             player: true,
@@ -34,23 +48,32 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { seasonId, name, shortName, color, logo } = await req.json();
+    const { seasonId, gameweekId, name, shortName, color, logo } = await req.json();
 
     if (!seasonId || !name || !shortName) {
       return NextResponse.json({ error: 'Season, Nama Tim, dan Nama Singkat wajib diisi.' }, { status: 400 });
     }
 
+    let targetGwId = gameweekId;
+    if (!targetGwId) {
+      const activeGw = await prisma.gameweek.findFirst({
+        where: { seasonId, status: 'ACTIVE' },
+      });
+      if (activeGw) targetGwId = activeGw.id;
+    }
+
     const existing = await prisma.team.findFirst({
-      where: { seasonId, name: { equals: name } },
+      where: { seasonId, gameweekId: targetGwId, name: { equals: name } },
     });
 
     if (existing) {
-      return NextResponse.json({ error: `Tim ${name} sudah terdaftar pada Season ini.` }, { status: 400 });
+      return NextResponse.json({ error: `Tim ${name} sudah terdaftar pada Gameweek ini.` }, { status: 400 });
     }
 
     const team = await prisma.team.create({
       data: {
         seasonId,
+        gameweekId: targetGwId,
         name,
         shortName: shortName.toUpperCase(),
         color: color || '#E2F100',
