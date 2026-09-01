@@ -22,17 +22,21 @@ export async function POST(req: NextRequest) {
   try {
     const { name, address, latitude, longitude, googleMapsUrl } = await req.json();
 
-    if (!name || !address) {
-      return NextResponse.json({ error: 'Nama Venue dan Alamat wajib diisi.' }, { status: 400 });
+    if (!name) {
+      return NextResponse.json({ error: 'Nama Lapangan wajib diisi.' }, { status: 400 });
     }
+
+    const lat = latitude ? parseFloat(latitude) : null;
+    const lng = longitude ? parseFloat(longitude) : null;
+    const generatedUrl = googleMapsUrl || (lat && lng ? `https://maps.google.com/?q=${lat},${lng}` : null);
 
     const venue = await prisma.venue.create({
       data: {
         name,
-        address,
-        latitude: latitude ? parseFloat(latitude) : null,
-        longitude: longitude ? parseFloat(longitude) : null,
-        googleMapsUrl,
+        address: address || name,
+        latitude: lat,
+        longitude: lng,
+        googleMapsUrl: generatedUrl,
       },
     });
 

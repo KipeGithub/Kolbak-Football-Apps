@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
 
     const gameweeks = await prisma.gameweek.findMany({
       where,
-      orderBy: { number: 'asc' },
+      orderBy: { date: 'asc' },
       include: {
         season: true,
         matches: {
@@ -38,13 +38,36 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { seasonId, name, number, date, description, status } = await req.json();
+    const { seasonId, name, date, description, status } = await req.json();
 
-    if (!seasonId || !name || !number || !date) {
-      return NextResponse.json({ error: 'Season, Nama, Nomor Pekan, dan Tanggal wajib diisi.' }, { status: 400 });
+    if (!seasonId || !name || !date) {
+      return NextResponse.json({ error: 'Season, Nama Gameweek, dan Tanggal Pertandingan wajib diisi.' }, { status: 400 });
     }
 
-    // Only 1 ACTIVE gameweek allowed per season
+    const inputDate = new Date(date);
+    const startOfDay = new Date(inputDate.setHours(0, 0, 0, 0));
+    const endOfDay = new Date(inputDate.setHours(23, 59, 59, 999));
+
+    // Duplicate Date Check
+    const existingDate = await prisma.gameweek.findFirst({
+      where: {
+        seasonId,
+        date: {
+          gte: startOfDay,
+          lte: endOfDay,
+        },
+      },
+    });
+
+    if (existingDate) {
+      return NextResponse.json({ error: 'Gameweek pada tanggal ini sudah pernah didaftarkan.' }, { status: 400 });
+    }
+
+    // Auto calculate week number
+    const count = await prisma.gameweek.count({ where: { seasonId } });
+    const number = count + 1;
+
+    // Only 1 ACTIVE gameweek allowed
     if (status === 'ACTIVE') {
       await prisma.gameweek.updateMany({
         where: { seasonId, status: 'ACTIVE' },
@@ -56,7 +79,7 @@ export async function POST(req: NextRequest) {
       data: {
         seasonId,
         name,
-        number: Number(number),
+        number,
         date: new Date(date),
         description,
         status: status || 'UPCOMING',
@@ -68,11 +91,12 @@ export async function POST(req: NextRequest) {
       action: 'CREATE',
       entity: 'Gameweek',
       entityId: newGameweek.id,
-      description: `Membuat Gameweek baru: ${newGameweek.name} (${newGameweek.number})`,
+      description: `Membuat Gameweek baru: ${newGameweek.name}`,
     });
 
     return NextResponse.json(newGameweek, { status: 201 });
   } catch (error: any) {
+    console.error('Create gameweek error:', error);
     return NextResponse.json({ error: 'Gagal membuat gameweek.' }, { status: 500 });
   }
 }
@@ -84,10 +108,31 @@ export async function PUT(req: NextRequest) {
   }
 
   try {
-    const { id, name, number, date, description, status, seasonId } = await req.json();
+    const { id, name, date, description, status, seasonId } = await req.json();
 
     if (!id || !name) {
       return NextResponse.json({ error: 'ID dan Nama Gameweek wajib diisi.' }, { status: 400 });
+    }
+
+    if (date) {
+      const inputDate = new Date(date);
+      const startOfDay = new Date(new Date(date).setHours(0, 0, 0, 0));
+      const endOfDay = new Date(new Date(date).setHours(23, 59, 59, 999));
+
+      const existingDate = await prisma.gameweek.findFirst({
+        where: {
+          id: { not: id },
+          seasonId,
+          date: {
+            gte: startOfDay,
+            lte: endOfDay,
+          },
+        },
+      });
+
+      if (existingDate) {
+        return NextResponse.json({ error: 'Gameweek pada tanggal ini sudah pernah didaftarkan.' }, { status: 400 });
+      }
     }
 
     // Only 1 ACTIVE gameweek allowed
@@ -102,7 +147,6 @@ export async function PUT(req: NextRequest) {
       where: { id },
       data: {
         name,
-        number: number ? Number(number) : undefined,
         date: date ? new Date(date) : undefined,
         description,
         status,

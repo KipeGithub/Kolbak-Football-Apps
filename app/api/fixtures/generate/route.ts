@@ -11,7 +11,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { seasonId, gameweekId, venueId, teamIds, scheduledStartDate } = await req.json();
+    const { seasonId, gameweekId, venueId, teamIds, bookingStartTime, bookingEndTime } = await req.json();
 
     if (!seasonId || !gameweekId || !teamIds || !Array.isArray(teamIds) || teamIds.length < 2) {
       return NextResponse.json(
@@ -20,19 +20,37 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const pairings = generateRoundRobinFixtures(teamIds);
-
     const gameweek = await prisma.gameweek.findUnique({ where: { id: gameweekId } });
-    const baseDate = scheduledStartDate ? new Date(scheduledStartDate) : (gameweek?.date || new Date());
+    if (!gameweek) {
+      return NextResponse.json({ error: 'Gameweek tidak ditemukan.' }, { status: 400 });
+    }
+
+    const pairings = generateRoundRobinFixtures(teamIds);
+    if (pairings.length === 0) {
+      return NextResponse.json({ error: 'Tidak ada pertandingan yang dapat dibuat.' }, { status: 400 });
+    }
+
+    // Combine Gameweek Date with Booking Start & End Hours
+    const gwDateStr = new Date(gameweek.date).toISOString().split('T')[0];
+    const startTimeStr = bookingStartTime || '19:00';
+    const endTimeStr = bookingEndTime || '21:00';
+
+    const startDateTime = new Date(`${gwDateStr}T${startTimeStr}:00`);
+    const endDateTime = new Date(`${gwDateStr}T${endTimeStr}:00`);
+
+    const totalBookingMs = Math.max(30 * 60 * 1000, endDateTime.getTime() - startDateTime.getTime());
+    const matchIntervalMs = totalBookingMs / pairings.length;
+
+    // Delete existing scheduled matches for this gameweek before re-generating
+    await prisma.match.deleteMany({
+      where: { gameweekId, status: 'SCHEDULED' },
+    });
 
     const createdMatches = [];
-    let matchTime = new Date(baseDate);
 
     for (let i = 0; i < pairings.length; i++) {
       const pairing = pairings[i];
-
-      // Add 45 minutes between consecutive matches
-      const scheduledAt = new Date(matchTime.getTime() + i * 45 * 60 * 1000);
+      const scheduledAt = new Date(startDateTime.getTime() + i * matchIntervalMs);
 
       const match = await prisma.match.create({
         data: {
@@ -53,7 +71,7 @@ export async function POST(req: NextRequest) {
       action: 'GENERATE_FIXTURES',
       entity: 'Gameweek',
       entityId: gameweekId,
-      description: `Otomatis generate ${createdMatches.length} pertandingan round-robin untuk Gameweek ${gameweek?.name}`,
+      description: `Otomatis generate ${createdMatches.length} pertandingan round-robin dari ${startTimeStr} s/d ${endTimeStr}`,
     });
 
     return NextResponse.json({ success: true, count: createdMatches.length, matches: createdMatches });

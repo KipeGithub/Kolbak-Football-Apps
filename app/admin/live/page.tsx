@@ -19,16 +19,40 @@ export default function AdminLiveControllerPage() {
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState('');
 
+  const findClosestMatch = (matchList: any[]) => {
+    if (!matchList || matchList.length === 0) return null;
+
+    // First priority: LIVE match
+    const liveMatch = matchList.find((m) => m.status === 'LIVE');
+    if (liveMatch) return liveMatch;
+
+    // Second priority: match closest to current date/time
+    const now = new Date().getTime();
+    let closest = matchList[0];
+    let minDiff = Math.abs(new Date(matchList[0].scheduledAt).getTime() - now);
+
+    for (let i = 1; i < matchList.length; i++) {
+      const diff = Math.abs(new Date(matchList[i].scheduledAt).getTime() - now);
+      if (diff < minDiff) {
+        minDiff = diff;
+        closest = matchList[i];
+      }
+    }
+
+    return closest;
+  };
+
   const fetchMatches = async () => {
     const res = await fetch('/api/matches');
     const data = await res.json();
     setMatches(data);
+
     if (selectedMatch) {
       const updated = data.find((m: any) => m.id === selectedMatch.id);
       if (updated) setSelectedMatch(updated);
-    } else if (data.length > 0) {
-      const live = data.find((m: any) => m.status === 'LIVE') || data[0];
-      setSelectedMatch(live);
+      else setSelectedMatch(findClosestMatch(data));
+    } else {
+      setSelectedMatch(findClosestMatch(data));
     }
   };
 
@@ -267,7 +291,7 @@ export default function AdminLiveControllerPage() {
         </div>
       )}
 
-      {/* INPUT GOAL MODAL (WITHOUT MINUTE FIELD) */}
+      {/* INPUT GOAL MODAL */}
       {goalModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-zinc-900 border-2 border-kolbak-yellow rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl relative">
