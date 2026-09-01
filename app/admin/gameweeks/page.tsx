@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Calendar, Plus, MapPin, Edit2, X, Search, Navigation, AlertTriangle, ShieldAlert, CheckCircle, Users } from 'lucide-react';
 
 export default function AdminGameweeksPage() {
@@ -21,7 +21,7 @@ export default function AdminGameweeksPage() {
   const [gwError, setGwError] = useState('');
   const [message, setMessage] = useState('');
 
-  // Form Venue (Visual Map Picker, Satellite Toggle, Recommendations Dropdown, Google Maps URL READ-ONLY)
+  // Form Venue (Interactive Leaflet Map with Drag/Zoom, Satellite/Roadmap, Indonesia scope, Google Maps URL READ-ONLY)
   const [venueName, setVenueName] = useState('');
   const [lat, setLat] = useState<number>(-6.9745);
   const [lng, setLng] = useState<number>(107.6322);
@@ -31,6 +31,10 @@ export default function AdminGameweeksPage() {
   const [showRecommendations, setShowRecommendations] = useState(false);
   const [mapType, setMapType] = useState<'roadmap' | 'satellite'>('roadmap');
   const [venueMessage, setVenueMessage] = useState('');
+
+  const mapContainerRef = useRef<HTMLDivElement>(null);
+  const leafletMapRef = useRef<any>(null);
+  const markerRef = useRef<any>(null);
 
   useEffect(() => {
     fetch('/api/seasons')
@@ -50,6 +54,110 @@ export default function AdminGameweeksPage() {
       .then((res) => res.json())
       .then((data) => setVenues(data));
   }, []);
+
+  // Dynamically load Leaflet CSS & JS for fully interactive drag, zoom & satellite map
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    if (!document.getElementById('leaflet-css')) {
+      const link = document.createElement('link');
+      link.id = 'leaflet-css';
+      link.rel = 'stylesheet';
+      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      document.head.appendChild(link);
+    }
+
+    if (!document.getElementById('leaflet-js')) {
+      const script = document.createElement('script');
+      script.id = 'leaflet-js';
+      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+      script.onload = () => initLeafletMap();
+      document.body.appendChild(script);
+    } else {
+      initLeafletMap();
+    }
+
+    function initLeafletMap() {
+      const L = (window as any).L;
+      if (!L || !mapContainerRef.current) return;
+
+      if (leafletMapRef.current) {
+        leafletMapRef.current.remove();
+      }
+
+      const map = L.map(mapContainerRef.current, {
+        center: [lat, lng],
+        zoom: 15,
+        zoomControl: true,
+        scrollWheelZoom: true,
+      });
+
+      const roadmapLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: 'OpenStreetMap',
+      });
+
+      const satelliteLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxZoom: 19,
+          attribution: 'Esri World Imagery',
+        }
+      );
+
+      if (mapType === 'satellite') {
+        satelliteLayer.addTo(map);
+      } else {
+        roadmapLayer.addTo(map);
+      }
+
+      const marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+
+      marker.on('dragend', () => {
+        const position = marker.getLatLng();
+        setLat(position.lat);
+        setLng(position.lng);
+        setGoogleMapsUrl(`https://maps.google.com/?q=${position.lat.toFixed(6)},${position.lng.toFixed(6)}`);
+      });
+
+      map.on('click', (e: any) => {
+        marker.setLatLng(e.latlng);
+        setLat(e.latlng.lat);
+        setLng(e.latlng.lng);
+        setGoogleMapsUrl(`https://maps.google.com/?q=${e.latlng.lat.toFixed(6)},${e.latlng.lng.toFixed(6)}`);
+      });
+
+      leafletMapRef.current = map;
+      markerRef.current = marker;
+    }
+  }, [mapContainerRef.current]);
+
+  // Update Map Position when lat/lng or mapType changes
+  useEffect(() => {
+    const L = (window as any).L;
+    if (!L || !leafletMapRef.current || !markerRef.current) return;
+
+    leafletMapRef.current.setView([lat, lng], 15);
+    markerRef.current.setLatLng([lat, lng]);
+
+    leafletMapRef.current.eachLayer((layer: any) => {
+      if (layer instanceof L.TileLayer) {
+        leafletMapRef.current.removeLayer(layer);
+      }
+    });
+
+    if (mapType === 'satellite') {
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        attribution: 'Esri Satellite',
+      }).addTo(leafletMapRef.current);
+    } else {
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: 'OpenStreetMap',
+      }).addTo(leafletMapRef.current);
+    }
+  }, [lat, lng, mapType]);
 
   const fetchGameweeks = () => {
     if (!selectedSeasonId) return;
@@ -131,7 +239,7 @@ export default function AdminGameweeksPage() {
     if (res.ok) fetchGameweeks();
   };
 
-  // Real-time location search autocomplete
+  // Real-time location search autocomplete SCOPED TO INDONESIA (`countrycodes=id`)
   const handleMapSearchChange = (query: string) => {
     setMapSearch(query);
     if (!query || query.length < 3) {
@@ -140,7 +248,14 @@ export default function AdminGameweeksPage() {
       return;
     }
 
-    fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5`)
+    fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=id&limit=5`,
+      {
+        headers: {
+          'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8',
+        },
+      }
+    )
       .then((res) => res.json())
       .then((data) => {
         if (data && data.length > 0) {
@@ -160,9 +275,9 @@ export default function AdminGameweeksPage() {
     setLat(newLat);
     setLng(newLng);
     setMapSearch(item.display_name);
-    setGoogleMapsUrl(`https://maps.google.com/?q=${newLat},${newLng}`);
+    setGoogleMapsUrl(`https://maps.google.com/?q=${newLat.toFixed(6)},${newLng.toFixed(6)}`);
     setShowRecommendations(false);
-    setVenueMessage(`Lokasi terpilih: ${item.display_name.split(',')[0]}`);
+    setVenueMessage(`Lokasi terpilih di Indonesia: ${item.display_name.split(',')[0]}`);
   };
 
   const handleCreateVenue = async (e: React.FormEvent) => {
@@ -391,7 +506,7 @@ export default function AdminGameweeksPage() {
           </div>
         </div>
 
-        {/* VENUE SECTION WITH SATELLITE MAP TILE PREVIEW & SEARCH RECOMMENDATIONS */}
+        {/* VENUE SECTION WITH INTERACTIVE LEAFLET MAP & SEARCH RECOMMENDATIONS (INDONESIA SCOPE) */}
         <div className="space-y-6">
           <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4 shadow-lg">
             <h2 className="text-base font-extrabold text-white flex items-center gap-2">
@@ -414,10 +529,10 @@ export default function AdminGameweeksPage() {
                 />
               </div>
 
-              {/* Search Location & Recommendations Autocomplete Dropdown */}
+              {/* Search Location & Recommendations Autocomplete Dropdown (Indonesia Scope) */}
               <div className="space-y-3 bg-zinc-950 p-3.5 rounded-xl border border-zinc-800 relative">
                 <div className="flex items-center justify-between">
-                  <label className="font-bold text-zinc-300 block">Cari Tempat Di Peta Interaktif</label>
+                  <label className="font-bold text-zinc-300 block">Cari Tempat Di Indonesia (Drag & Zoom Map)</label>
                   <div className="flex items-center gap-1 bg-black p-0.5 rounded-lg border border-zinc-800 text-[10px]">
                     <button
                       type="button"
@@ -445,7 +560,7 @@ export default function AdminGameweeksPage() {
                     <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-3" />
                     <input
                       type="text"
-                      placeholder="Ketik nama tempat (contoh: Sukabirus Bandung)..."
+                      placeholder="Cari lokasi di Indonesia (contoh: Sukabirus Bandung)..."
                       value={mapSearch}
                       onChange={(e) => handleMapSearchChange(e.target.value)}
                       onFocus={() => recommendations.length > 0 && setShowRecommendations(true)}
@@ -455,7 +570,7 @@ export default function AdminGameweeksPage() {
 
                   {/* Recommendations Autocomplete Floating Dropdown */}
                   {showRecommendations && recommendations.length > 0 && (
-                    <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl overflow-hidden divide-y divide-zinc-800">
+                    <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl overflow-hidden divide-y divide-zinc-800 max-h-48 overflow-y-auto">
                       {recommendations.map((item, idx) => (
                         <button
                           key={idx}
@@ -478,22 +593,17 @@ export default function AdminGameweeksPage() {
                   )}
                 </div>
 
-                {/* VISUAL MAP EMBEDDED PREVIEW */}
-                <div className="relative w-full h-48 rounded-xl overflow-hidden border border-zinc-800 shadow-inner">
-                  <iframe
-                    title="Interactive Venue Map Preview"
-                    width="100%"
-                    height="100%"
-                    frameBorder="0"
-                    scrolling="no"
-                    src={`https://maps.google.com/maps?q=${lat},${lng}&t=${mapType === 'satellite' ? 'k' : 'm'}&z=15&ie=UTF8&iwloc=&output=embed`}
-                    className="w-full h-full rounded-xl"
-                  />
+                {/* FULLY INTERACTIVE LEAFLET MAP CONTAINER (DRAG, ZOOM, PIN PLACEMENT) */}
+                <div className="relative w-full h-56 rounded-xl overflow-hidden border border-zinc-800 shadow-inner z-0">
+                  <div ref={mapContainerRef} className="w-full h-full rounded-xl" />
                 </div>
+                <span className="text-[10px] text-zinc-500 block">
+                  💡 Tip: Anda dapat menggeser (drag) pin pada peta atau mengklik area peta mana saja untuk mengubah lokasi presisi.
+                </span>
 
                 <div className="grid grid-cols-2 gap-2 font-mono text-[11px] text-zinc-400 bg-black p-2 rounded-lg border border-zinc-800">
-                  <div>Lat: <span className="text-white font-bold">{lat}</span></div>
-                  <div>Lng: <span className="text-white font-bold">{lng}</span></div>
+                  <div>Lat: <span className="text-white font-bold">{lat.toFixed(6)}</span></div>
+                  <div>Lng: <span className="text-white font-bold">{lng.toFixed(6)}</span></div>
                 </div>
               </div>
 
