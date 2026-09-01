@@ -2,6 +2,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { verifyAuthRequest } from '@/lib/auth/session';
 
+const DEFAULT_TEAM_PRESETS = [
+  { name: 'Team Merah', shortName: 'MRH', color: '#EF4444' },
+  { name: 'Team Hitam', shortName: 'HTM', color: '#18181B' },
+  { name: 'Team Biru', shortName: 'BRU', color: '#3B82F6' },
+  { name: 'Team Putih', shortName: 'PTH', color: '#F4F4F5' },
+  { name: 'Team Hijau', shortName: 'HJU', color: '#10B981' },
+  { name: 'Team Kuning', shortName: 'KNG', color: '#E2F100' },
+  { name: 'Team Oranye', shortName: 'ONY', color: '#F97316' },
+  { name: 'Team Ungu', shortName: 'UNG', color: '#8B5CF6' },
+  { name: 'Team Pink', shortName: 'PNK', color: '#EC4899' },
+  { name: 'Team Abu', shortName: 'ABU', color: '#6B7280' },
+];
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const seasonId = searchParams.get('seasonId');
@@ -10,15 +23,12 @@ export async function GET(req: NextRequest) {
   try {
     const where: any = {};
     if (gameweekId) {
-      where.OR = [
-        { gameweekId: gameweekId },
-        { gameweekId: null, seasonId: seasonId || undefined },
-      ];
+      where.gameweekId = gameweekId;
     } else if (seasonId) {
       where.seasonId = seasonId;
     }
 
-    const teams = await prisma.team.findMany({
+    let teams = await prisma.team.findMany({
       where,
       orderBy: { createdAt: 'asc' },
       include: {
@@ -30,6 +40,36 @@ export async function GET(req: NextRequest) {
         },
       },
     });
+
+    // Auto-generate initial 4 teams for active gameweek if gameweekId has no teams yet
+    if (gameweekId && teams.length === 0 && seasonId) {
+      for (let i = 0; i < 4; i++) {
+        const preset = DEFAULT_TEAM_PRESETS[i];
+        await prisma.team.create({
+          data: {
+            seasonId,
+            gameweekId,
+            name: preset.name,
+            shortName: preset.shortName,
+            color: preset.color,
+          },
+        });
+      }
+
+      teams = await prisma.team.findMany({
+        where: { gameweekId },
+        orderBy: { createdAt: 'asc' },
+        include: {
+          gameweek: true,
+          memberships: {
+            include: {
+              player: true,
+            },
+          },
+        },
+      });
+    }
+
     return NextResponse.json(teams);
   } catch (error) {
     return NextResponse.json({ error: 'Gagal mengambil data tim.' }, { status: 500 });
