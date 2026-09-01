@@ -86,8 +86,8 @@ export async function POST(req: NextRequest) {
     }
 
     const gwDate = new Date(date);
-    const seasonStart = new Date(season.startDate);
-    const seasonEnd = new Date(season.endDate);
+    const seasonStart = new Date(new Date(season.startDate).setHours(0, 0, 0, 0));
+    const seasonEnd = new Date(new Date(season.endDate).setHours(23, 59, 59, 999));
 
     // Validate Gameweek date is within Season date range
     if (gwDate < seasonStart || gwDate > seasonEnd) {
@@ -127,8 +127,12 @@ export async function POST(req: NextRequest) {
       calculatedStatus = 'ACTIVE';
     }
 
-    const count = await prisma.gameweek.count({ where: { seasonId } });
-    const number = count + 1;
+    // Safely calculate unique max week number
+    const maxGw = await prisma.gameweek.findFirst({
+      where: { seasonId },
+      orderBy: { number: 'desc' },
+    });
+    const number = (maxGw?.number || 0) + 1;
 
     // Only 1 ACTIVE gameweek allowed per season
     if (calculatedStatus === 'ACTIVE') {
@@ -189,7 +193,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(newGameweek, { status: 201 });
   } catch (error: any) {
     console.error('Create gameweek error:', error);
-    return NextResponse.json({ error: 'Gagal membuat gameweek.' }, { status: 500 });
+    return NextResponse.json({ error: error?.message || 'Gagal membuat gameweek.' }, { status: 500 });
   }
 }
 
@@ -210,8 +214,8 @@ export async function PUT(req: NextRequest) {
       const season = await prisma.season.findUnique({ where: { id: seasonId } });
       if (season) {
         const gwDate = new Date(date);
-        const seasonStart = new Date(season.startDate);
-        const seasonEnd = new Date(season.endDate);
+        const seasonStart = new Date(new Date(season.startDate).setHours(0, 0, 0, 0));
+        const seasonEnd = new Date(new Date(season.endDate).setHours(23, 59, 59, 999));
 
         if (gwDate < seasonStart || gwDate > seasonEnd) {
           const startStr = seasonStart.toLocaleDateString('id-ID');
@@ -269,7 +273,8 @@ export async function PUT(req: NextRequest) {
     });
 
     return NextResponse.json(updatedGameweek);
-  } catch (error) {
-    return NextResponse.json({ error: 'Gagal memperbarui gameweek.' }, { status: 500 });
+  } catch (error: any) {
+    console.error('Update gameweek error:', error);
+    return NextResponse.json({ error: error?.message || 'Gagal memperbarui gameweek.' }, { status: 500 });
   }
 }
