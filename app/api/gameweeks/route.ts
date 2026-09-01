@@ -19,7 +19,6 @@ const DEFAULT_TEAM_PRESETS = [
 async function syncTeamsForGameweek(seasonId: string, gameweekId: string, targetCount: number) {
   if (!seasonId || !gameweekId || targetCount <= 0) return;
 
-  // Query teams specifically belonging to this gameweek
   let currentTeams = await prisma.team.findMany({
     where: { seasonId, gameweekId },
     orderBy: { createdAt: 'asc' },
@@ -77,7 +76,11 @@ export async function GET(req: NextRequest) {
       where,
       orderBy: { date: 'asc' },
       include: {
-        season: true,
+        season: {
+          include: {
+            teams: true,
+          },
+        },
         teams: true,
         matches: {
           include: {

@@ -454,7 +454,7 @@ export default function AdminGameweeksPage() {
             ) : (
               <div className="space-y-2">
                 {gameweeks.map((g) => {
-                  const teamCount = g.season?.teams?.length || 0;
+                  const teamCount = (g.teams && g.teams.length > 0) ? g.teams.length : (g.season?.teams?.length || 0);
                   return (
                     <div key={g.id} className="bg-zinc-950 p-3.5 rounded-xl border border-zinc-800 flex items-center justify-between text-xs">
                       <div className="space-y-1">
