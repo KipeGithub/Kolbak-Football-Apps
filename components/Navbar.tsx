@@ -98,14 +98,15 @@ export function Navbar() {
             {hasLiveMatch && (
               <Link href="/live" className="hidden sm:flex items-center gap-1.5 bg-red-600/90 hover:bg-red-600 text-white text-xs font-bold px-2.5 py-1 rounded-full animate-pulse transition-colors">
                 <Radio className="w-3.5 h-3.5" />
-                <span>LIVE MATCH</span>
+                <span>LIVE</span>
               </Link>
             )}
           </div>
 
-          {/* Desktop Navigation */}
+          {/* Desktop Navigation Links */}
           <nav className="hidden md:flex items-center space-x-1">
             {!isAdminRoute ? (
+              // Public Navigation
               publicLinks.map((link) => {
                 const Icon = link.icon;
                 const isActive = pathname === link.href;
@@ -113,28 +114,29 @@ export function Navbar() {
                   <Link
                     key={link.href}
                     href={link.href}
-                    className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold transition-all ${
+                    className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all ${
                       isActive
-                        ? 'bg-kolbak-yellow text-black shadow-sm'
-                        : 'text-zinc-300 hover:text-white hover:bg-zinc-800/60'
+                        ? 'bg-kolbak-yellow text-black shadow-md'
+                        : 'text-zinc-300 hover:text-white hover:bg-zinc-800/80'
                     }`}
                   >
-                    <Icon className="w-4 h-4" />
+                    <Icon className="w-3.5 h-3.5" />
                     <span>{link.label}</span>
                   </Link>
                 );
               })
             ) : (
+              // Admin Navigation
               adminLinks.map((link) => {
                 const isActive = pathname === link.href;
                 return (
                   <Link
                     key={link.href}
                     href={link.href}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    className={`px-3 py-2 rounded-lg text-xs font-bold transition-all ${
                       isActive
-                        ? 'bg-kolbak-yellow text-black'
-                        : 'text-zinc-300 hover:text-white hover:bg-zinc-800'
+                        ? 'bg-kolbak-yellow text-black shadow-md'
+                        : 'text-zinc-300 hover:text-white hover:bg-zinc-800/80'
                     }`}
                   >
                     {link.label}
@@ -144,11 +146,11 @@ export function Navbar() {
             )}
           </nav>
 
-          {/* Right Action Tools */}
-          <div className="flex items-center space-x-2">
-            {/* Theme Toggle */}
+          {/* Right Section: Theme Toggle & Admin Link */}
+          <div className="flex items-center space-x-3">
             <button
               onClick={toggleTheme}
+              suppressHydrationWarning
               className="p-2 rounded-lg bg-zinc-800/80 text-kolbak-yellow hover:bg-zinc-700 transition-colors"
               title="Toggle Light/Dark Mode"
               aria-label="Toggle Theme"
@@ -186,6 +188,7 @@ export function Navbar() {
             {/* Mobile Menu Button */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              suppressHydrationWarning
               className="md:hidden p-2 rounded-lg bg-zinc-800 text-zinc-300 hover:text-white"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
