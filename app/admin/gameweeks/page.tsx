@@ -21,7 +21,7 @@ export default function AdminGameweeksPage() {
   const [gwError, setGwError] = useState('');
   const [message, setMessage] = useState('');
 
-  // Form Venue (Interactive Leaflet Map with Drag/Zoom, Satellite/Roadmap, Indonesia scope, Google Maps URL READ-ONLY)
+  // Form Venue (Interactive Leaflet Map with Drag/Zoom, Satellite/Roadmap, Proxy Location Search, Google Maps URL READ-ONLY)
   const [venueName, setVenueName] = useState('');
   const [lat, setLat] = useState<number>(-6.9745);
   const [lng, setLng] = useState<number>(107.6322);
@@ -55,7 +55,7 @@ export default function AdminGameweeksPage() {
       .then((data) => setVenues(data));
   }, []);
 
-  // Dynamically load Leaflet CSS & JS for fully interactive drag, zoom & satellite map
+  // Load Leaflet Map for interactive drag & zoom
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -132,7 +132,6 @@ export default function AdminGameweeksPage() {
     }
   }, [mapContainerRef.current]);
 
-  // Update Map Position when lat/lng or mapType changes
   useEffect(() => {
     const L = (window as any).L;
     if (!L || !leafletMapRef.current || !markerRef.current) return;
@@ -217,7 +216,7 @@ export default function AdminGameweeksPage() {
       if (res.ok) {
         setMessage(
           isEdit
-            ? 'Gameweek dan pembagian Tim berhasil diperbarui!'
+            ? 'Gameweek dan status berhasil diperbarui!'
             : `Gameweek baru berhasil dibuat! ${totalTeams ? `(+${totalTeams} Tim dibuat otomatis)` : ''}`
         );
         handleCancelEdit();
@@ -239,26 +238,19 @@ export default function AdminGameweeksPage() {
     if (res.ok) fetchGameweeks();
   };
 
-  // Real-time location search autocomplete SCOPED TO INDONESIA (`countrycodes=id`)
+  // Real-time location search autocomplete via proxy API (Indonesia scope)
   const handleMapSearchChange = (query: string) => {
     setMapSearch(query);
-    if (!query || query.length < 3) {
+    if (!query || query.trim().length < 2) {
       setRecommendations([]);
       setShowRecommendations(false);
       return;
     }
 
-    fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=id&limit=5`,
-      {
-        headers: {
-          'Accept-Language': 'id-ID,id;q=0.9,en;q=0.8',
-        },
-      }
-    )
+    fetch(`/api/venues/search?q=${encodeURIComponent(query.trim())}`)
       .then((res) => res.json())
       .then((data) => {
-        if (data && data.length > 0) {
+        if (data && Array.isArray(data) && data.length > 0) {
           setRecommendations(data);
           setShowRecommendations(true);
         } else {
@@ -277,7 +269,7 @@ export default function AdminGameweeksPage() {
     setMapSearch(item.display_name);
     setGoogleMapsUrl(`https://maps.google.com/?q=${newLat.toFixed(6)},${newLng.toFixed(6)}`);
     setShowRecommendations(false);
-    setVenueMessage(`Lokasi terpilih di Indonesia: ${item.display_name.split(',')[0]}`);
+    setVenueMessage(`Lokasi terpilih: ${item.display_name.split(',')[0]}`);
   };
 
   const handleCreateVenue = async (e: React.FormEvent) => {
@@ -506,7 +498,7 @@ export default function AdminGameweeksPage() {
           </div>
         </div>
 
-        {/* VENUE SECTION WITH INTERACTIVE LEAFLET MAP & SEARCH RECOMMENDATIONS (INDONESIA SCOPE) */}
+        {/* VENUE SECTION WITH INTERACTIVE LEAFLET MAP & SEARCH RECOMMENDATIONS (INDONESIA SCOPE VIA PROXY) */}
         <div className="space-y-6">
           <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-4 shadow-lg">
             <h2 className="text-base font-extrabold text-white flex items-center gap-2">
@@ -529,7 +521,7 @@ export default function AdminGameweeksPage() {
                 />
               </div>
 
-              {/* Search Location & Recommendations Autocomplete Dropdown (Indonesia Scope) */}
+              {/* Search Location & Recommendations Autocomplete Dropdown */}
               <div className="space-y-3 bg-zinc-950 p-3.5 rounded-xl border border-zinc-800 relative">
                 <div className="flex items-center justify-between">
                   <label className="font-bold text-zinc-300 block">Cari Tempat Di Indonesia (Drag & Zoom Map)</label>
@@ -560,7 +552,7 @@ export default function AdminGameweeksPage() {
                     <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-3" />
                     <input
                       type="text"
-                      placeholder="Cari lokasi di Indonesia (contoh: Sukabirus Bandung)..."
+                      placeholder="Ketik lokasi di Indonesia (contoh: Sukabirus Bandung)..."
                       value={mapSearch}
                       onChange={(e) => handleMapSearchChange(e.target.value)}
                       onFocus={() => recommendations.length > 0 && setShowRecommendations(true)}
@@ -598,7 +590,7 @@ export default function AdminGameweeksPage() {
                   <div ref={mapContainerRef} className="w-full h-full rounded-xl" />
                 </div>
                 <span className="text-[10px] text-zinc-500 block">
-                  💡 Tip: Anda dapat menggeser (drag) pin pada peta atau mengklik area peta mana saja untuk mengubah lokasi presisi.
+                  💡 Tip: Anda dapat menggeser (drag) pin pada peta atau mengklik area peta mana saja untuk memilih lokasi presisi.
                 </span>
 
                 <div className="grid grid-cols-2 gap-2 font-mono text-[11px] text-zinc-400 bg-black p-2 rounded-lg border border-zinc-800">

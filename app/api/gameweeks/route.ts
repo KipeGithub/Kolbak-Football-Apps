@@ -211,8 +211,15 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: 'ID dan Nama Gameweek wajib diisi.' }, { status: 400 });
     }
 
-    if (date && seasonId) {
-      const season = await prisma.season.findUnique({ where: { id: seasonId } });
+    const currentGw = await prisma.gameweek.findUnique({ where: { id } });
+    if (!currentGw) {
+      return NextResponse.json({ error: 'Gameweek tidak ditemukan.' }, { status: 404 });
+    }
+
+    const targetSeasonId = seasonId || currentGw.seasonId;
+
+    if (date && targetSeasonId) {
+      const season = await prisma.season.findUnique({ where: { id: targetSeasonId } });
       if (season) {
         const gwDate = new Date(date);
         const seasonStart = new Date(new Date(season.startDate).setHours(0, 0, 0, 0));
@@ -234,7 +241,7 @@ export async function PUT(req: NextRequest) {
       const existingDate = await prisma.gameweek.findFirst({
         where: {
           id: { not: id },
-          seasonId,
+          seasonId: targetSeasonId,
           date: {
             gte: startOfDay,
             lte: endOfDay,
@@ -247,29 +254,31 @@ export async function PUT(req: NextRequest) {
       }
     }
 
-    // Adjust team count if totalTeams is modified
-    if (seasonId && totalTeams && Number(totalTeams) > 0) {
+    // Adjust team count safely if totalTeams is modified
+    if (targetSeasonId && totalTeams && Number(totalTeams) > 0) {
       const targetCount = Number(totalTeams);
-      const existingTeams = await prisma.team.findMany({ where: { seasonId }, orderBy: { createdAt: 'asc' } });
+      const existingTeams = await prisma.team.findMany({ where: { seasonId: targetSeasonId }, orderBy: { createdAt: 'asc' } });
 
       if (existingTeams.length > targetCount) {
-        // Remove excess teams
         const teamsToRemove = existingTeams.slice(targetCount);
         for (const t of teamsToRemove) {
-          await prisma.team.delete({ where: { id: t.id } });
+          try {
+            await prisma.team.delete({ where: { id: t.id } });
+          } catch (e) {
+            console.warn(`Could not delete team ${t.name} due to active match bindings:`, e);
+          }
         }
       } else if (existingTeams.length < targetCount) {
-        // Add missing teams
         for (let i = existingTeams.length; i < targetCount; i++) {
           const preset = DEFAULT_TEAM_PRESETS[i % DEFAULT_TEAM_PRESETS.length];
           const teamName = i < DEFAULT_TEAM_PRESETS.length ? preset.name : `Team ${i + 1}`;
           const shortName = i < DEFAULT_TEAM_PRESETS.length ? preset.shortName : `T${i + 1}`;
 
-          const exists = await prisma.team.findFirst({ where: { seasonId, name: teamName } });
+          const exists = await prisma.team.findFirst({ where: { seasonId: targetSeasonId, name: teamName } });
           if (!exists) {
             await prisma.team.create({
               data: {
-                seasonId,
+                seasonId: targetSeasonId,
                 name: teamName,
                 shortName,
                 color: preset.color,
@@ -283,7 +292,7 @@ export async function PUT(req: NextRequest) {
     // Only 1 ACTIVE gameweek allowed
     if (status === 'ACTIVE') {
       await prisma.gameweek.updateMany({
-        where: { id: { not: id }, status: 'ACTIVE' },
+        where: { id: { not: id }, seasonId: targetSeasonId, status: 'ACTIVE' },
         data: { status: 'COMPLETED' },
       });
     }
@@ -294,7 +303,7 @@ export async function PUT(req: NextRequest) {
         name,
         date: date ? new Date(date) : undefined,
         description,
-        status,
+        status: status || currentGw.status,
       },
     });
 
@@ -303,7 +312,7 @@ export async function PUT(req: NextRequest) {
       action: 'UPDATE',
       entity: 'Gameweek',
       entityId: id,
-      description: `Mengedit Gameweek: ${updatedGameweek.name}`,
+      description: `Mengedit Gameweek: ${updatedGameweek.name} (Status: ${updatedGameweek.status})`,
     });
 
     return NextResponse.json(updatedGameweek);
