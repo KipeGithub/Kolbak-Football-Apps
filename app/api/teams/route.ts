@@ -9,18 +9,13 @@ export async function GET(req: NextRequest) {
 
   try {
     const where: any = {};
-    if (seasonId) where.seasonId = seasonId;
-
     if (gameweekId) {
-      where.gameweekId = gameweekId;
+      where.OR = [
+        { gameweekId: gameweekId },
+        { gameweekId: null, seasonId: seasonId || undefined },
+      ];
     } else if (seasonId) {
-      // Find active gameweek for season if gameweekId not explicitly provided
-      const activeGw = await prisma.gameweek.findFirst({
-        where: { seasonId, status: 'ACTIVE' },
-      });
-      if (activeGw) {
-        where.gameweekId = activeGw.id;
-      }
+      where.seasonId = seasonId;
     }
 
     const teams = await prisma.team.findMany({
